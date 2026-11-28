@@ -8,7 +8,7 @@ from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.datasets import load_nba_history, nba_team_code
-from sports_edge.props import validate_game_logs, evaluate_prop, project_prop, opponent_adjusted_projection, estimate_prop_probability
+from sports_edge.props import validate_game_logs, evaluate_prop, project_prop, opponent_adjusted_projection, estimate_prop_probability, walk_forward_backtest
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -606,6 +606,24 @@ with tab7:
                             "Model-estimated EV (experimental)": "—" if ev is None else f"{ev:+.1%}",
                         })
                 st.dataframe(pd.DataFrame(odds_rows), use_container_width=True, hide_index=True)
+                if "game_date" in prop_logs.columns:
+                    if st.button("Run chronological walk-forward backtest", key="run_prop_backtest"):
+                        try:
+                            backtest = walk_forward_backtest(
+                                prop_logs, selected_player, selected_stat, analysis["line"]
+                            )
+                            st.session_state["prop_backtest"] = backtest
+                        except ValueError as exc:
+                            st.warning(str(exc))
+                    backtest = st.session_state.get("prop_backtest")
+                    if backtest:
+                        st.markdown("**Historical walk-forward diagnostic**")
+                        b1, b2, b3 = st.columns(3)
+                        b1.metric("Tested games", backtest["tested_games"])
+                        b2.metric("Brier score", f'{backtest["brier_score"]:.3f}')
+                        b3.metric("Directional accuracy", f'{backtest["accuracy"]:.1%}')
+                        st.caption(backtest["warning"])
+                        st.dataframe(pd.DataFrame(backtest["predictions"]), use_container_width=True, hide_index=True)
                 st.caption(result["warning"])
                 st.caption(
                     "Enter the exact line and prices currently displayed in your own Alberta-eligible sportsbook apps. "
