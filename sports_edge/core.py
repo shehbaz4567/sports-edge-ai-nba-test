@@ -47,7 +47,9 @@ def paper_stake_error(
     """Return a reason a simulated stake must be blocked, or None if it is allowed."""
     import math
 
-    values = (stake, max_stake, available_bankroll, remaining_daily_exposure)
+    values = (stake, max_stake, available_bankroll)
+    if remaining_daily_exposure is not None:
+        values += (remaining_daily_exposure,)
     if not all(math.isfinite(float(value)) for value in values):
         return "Stake limits and amounts must be valid finite numbers."
     if halted:
@@ -58,6 +60,6 @@ def paper_stake_error(
         return "Stake exceeds the configured per-bet limit."
     if stake > max(0.0, available_bankroll):
         return "Stake would exceed the available paper bankroll."
-    if stake > max(0.0, remaining_daily_exposure):
+    if remaining_daily_exposure is not None and stake > max(0.0, remaining_daily_exposure):
         return "Stake would exceed the remaining daily exposure cap."
     return None
