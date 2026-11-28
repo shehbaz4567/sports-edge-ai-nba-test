@@ -276,9 +276,9 @@ with tab4:
     st.warning("This test repository is public. The app password is only a lightweight access gate, not strong authentication. Do not store sensitive information or share the password.")
     st.markdown("""
 **Included in this MVP**
-- Seven-sport manual opportunity evaluation.
+- Six-sport manual opportunity evaluation (NBA, NHL, NFL, soccer, MLB and UFC/MMA).
 - EV and break-even calculations.
-- Paper-bet ledger stored in SQLite.
+- Paper-bet ledger stored in the active database (SQLite by default; optional PostgreSQL).
 - Stake caps and exposure visibility.
 - Optional phone push alerts through [ntfy](https://ntfy.sh).
 - Docker deployment files for an always-on cloud host.
