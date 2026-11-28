@@ -1,6 +1,6 @@
 # Sports Edge AI — Paper-trading MVP
 
-A multi-sport opportunity evaluation dashboard with paper-bet tracking and conservative bankroll controls.
+A multi-sport opportunity evaluation dashboard with paper-bet tracking and conservative bankroll controls. Settled paper bets are timestamped, and existing SQLite databases receive a safe additive schema update.
 
 ## Safety and scope
 - Paper trading only. No real-money execution or sportsbook account access.
