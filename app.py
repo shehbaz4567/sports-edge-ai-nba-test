@@ -3,7 +3,7 @@ import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
-from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
@@ -12,7 +12,10 @@ from sports_edge.datasets import load_nba_history, nba_team_code
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
 # The test repository and its Streamlit app are public; require a private app password.
-app_password = st.secrets.get("APP_PASSWORD", "")
+try:
+    app_password = st.secrets.get("APP_PASSWORD", "")
+except Exception:
+    app_password = ""
 if not app_password:
     st.error("App access is locked. The owner must add APP_PASSWORD to Streamlit Secrets before using this dashboard.")
     st.info("In Streamlit Community Cloud, open this app's Settings → Secrets and add: APP_PASSWORD = \"choose-a-long-unique-password\"")
@@ -42,9 +45,16 @@ SPORTS = ["NBA Basketball", "NHL Hockey", "NFL Football", "Soccer", "MLB Basebal
 st.title("🏟️ Sports Edge AI")
 st.caption("Paper-trading MVP • FanDuel price verification is manual • No real-money execution")
 
+stored_bankroll = get_setting("starting_bankroll", "100.0")
+try:
+    bankroll_default = max(0.0, float(stored_bankroll))
+except (TypeError, ValueError):
+    bankroll_default = 100.0
+
 with st.sidebar:
     st.header("Bankroll controls")
-    bankroll = st.number_input("Paper bankroll (CAD)", min_value=0.0, value=100.0, step=5.0)
+    bankroll = st.number_input("Paper bankroll (CAD)", min_value=0.0, value=bankroll_default, step=5.0)
+    set_setting("starting_bankroll", bankroll)
     max_bet = st.number_input("Maximum stake per bet (CAD)", min_value=0.0, value=1.0, step=0.25)
     daily_cap = st.number_input("Maximum daily exposure (CAD, 0 disables)", min_value=0.0, value=3.0, step=0.5)
     daily_stop = st.number_input("Daily loss stop (CAD, 0 disables)", min_value=0.0, value=3.0, step=0.5)
