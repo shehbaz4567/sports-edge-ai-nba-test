@@ -1,5 +1,6 @@
 import sqlite3
 import math
+import os
 from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -8,27 +9,93 @@ import pandas as pd
 DB = Path("data/sports_edge.db")
 DB.parent.mkdir(parents=True, exist_ok=True)
 
+
+def _database_url():
+    """Read an optional PostgreSQL URL from the hosting environment/secrets."""
+    return os.getenv("DATABASE_URL", "").strip()
+
+
+def _postgres_sql(sql):
+    """Translate this module's SQLite-style placeholders for psycopg."""
+    return sql.replace("?", "%s")
+
+
+class _PostgresConnection:
+    """Small DB-API adapter so existing storage queries work on PostgreSQL."""
+    def __init__(self, connection):
+        self._connection = connection
+
+    def __enter__(self):
+        self._connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return self._connection.__exit__(exc_type, exc_value, traceback)
+
+    def execute(self, sql, parameters=()):
+        return self._connection.execute(_postgres_sql(sql), parameters)
+
+
 def conn():
+    database_url = _database_url()
+    if database_url:
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError as exc:
+            raise RuntimeError(
+                "DATABASE_URL is configured, but psycopg is not installed. "
+                "Install the project requirements and restart the app."
+            ) from exc
+        connection = psycopg.connect(database_url, row_factory=dict_row)
+        return _PostgresConnection(connection)
+
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
 
+
 def init_db():
     with conn() as c:
-        c.execute("""CREATE TABLE IF NOT EXISTS bets (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at TEXT NOT NULL,
-            sport TEXT, event TEXT, market TEXT,
-            odds REAL, probability REAL, stake REAL,
-            verified INTEGER DEFAULT 0, note TEXT,
-            result TEXT DEFAULT 'OPEN', pnl REAL DEFAULT 0
-        )""")
-        c.execute("""CREATE TABLE IF NOT EXISTS app_settings (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        )""")
+        if _database_url():
+            c.execute("""CREATE TABLE IF NOT EXISTS bets (
+                id BIGSERIAL PRIMARY KEY,
+                created_at TEXT NOT NULL,
+                sport TEXT, event TEXT, market TEXT,
+                odds DOUBLE PRECISION, probability DOUBLE PRECISION, stake DOUBLE PRECISION,
+                verified INTEGER DEFAULT 0, note TEXT,
+                result TEXT DEFAULT 'OPEN', pnl DOUBLE PRECISION DEFAULT 0,
+                settled_at TEXT
+            )""")
+            c.execute("""CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )""")
+            bet_columns = {
+                row["column_name"]
+                for row in c.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name='bets' AND table_schema=current_schema()"
+                ).fetchall()
+            }
+        else:
+            c.execute("""CREATE TABLE IF NOT EXISTS bets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                sport TEXT, event TEXT, market TEXT,
+                odds REAL, probability REAL, stake REAL,
+                verified INTEGER DEFAULT 0, note TEXT,
+                result TEXT DEFAULT 'OPEN', pnl REAL DEFAULT 0
+            )""")
+            c.execute("""CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )""")
+            bet_columns = {
+                row["name"] for row in c.execute("PRAGMA table_info(bets)").fetchall()
+            }
+
         # Safe additive migration for databases created by earlier app versions.
-        bet_columns = {row["name"] for row in c.execute("PRAGMA table_info(bets)").fetchall()}
         if "settled_at" not in bet_columns:
             c.execute("ALTER TABLE bets ADD COLUMN settled_at TEXT")
 
@@ -81,7 +148,8 @@ def add_bet(candidate, stake):
 
 def load_bets():
     with conn() as c:
-        return pd.read_sql_query("SELECT * FROM bets ORDER BY id DESC", c)
+        rows = c.execute("SELECT * FROM bets ORDER BY id DESC").fetchall()
+    return pd.DataFrame([dict(row) for row in rows])
 
 def update_result(bet_id, result):
     """Settle an open paper bet once; refuse invalid or repeat settlements."""
