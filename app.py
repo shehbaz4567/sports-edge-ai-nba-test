@@ -6,7 +6,7 @@ from sports_edge.storage import init_db, add_bet, load_bets, update_result, bank
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
-from sports_edge.datasets import load_nba_history
+from sports_edge.datasets import load_nba_history, nba_team_code
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 init_db()
@@ -272,24 +272,11 @@ with tab6:
                     with st.spinner("Fetching NBA moneyline odds..."):
                         events = fetch_odds("basketball_nba", regions=compare_region, markets="h2h", api_key=comparison_key)
                     # Map The Odds API's full NBA team names to abbreviations used by the historical dataset.
-                    aliases = {
-                        "Atlanta Hawks":"ATL", "Boston Celtics":"BOS", "Brooklyn Nets":"BKN",
-                        "Charlotte Hornets":"CHA", "Chicago Bulls":"CHI", "Cleveland Cavaliers":"CLE",
-                        "Dallas Mavericks":"DAL", "Denver Nuggets":"DEN", "Detroit Pistons":"DET",
-                        "Golden State Warriors":"GS", "Houston Rockets":"HOU", "Indiana Pacers":"IND",
-                        "Los Angeles Clippers":"LAC", "LA Clippers":"LAC", "Los Angeles Lakers":"LAL",
-                        "Memphis Grizzlies":"MEM", "Miami Heat":"MIA", "Milwaukee Bucks":"MIL",
-                        "Minnesota Timberwolves":"MIN", "New Orleans Pelicans":"NO", "New York Knicks":"NY",
-                        "Oklahoma City Thunder":"OKC", "Orlando Magic":"ORL", "Philadelphia 76ers":"PHI",
-                        "Phoenix Suns":"PHX", "Portland Trail Blazers":"POR", "Sacramento Kings":"SAC",
-                        "San Antonio Spurs":"SA", "Toronto Raptors":"TOR", "Utah Jazz":"UTAH",
-                        "Washington Wizards":"WSH"
-                    }
                     comparison_rows = []
                     unmatched_events = []
                     for event in events:
                         home_name, away_name = event.get("home_team", ""), event.get("away_team", "")
-                        home_code, away_code = aliases.get(home_name), aliases.get(away_name)
+                        home_code, away_code = nba_team_code(home_name), nba_team_code(away_name)
                         if not home_code or not away_code or home_code not in saved_ratings or away_code not in saved_ratings:
                             unmatched_events.append(f"{away_name} at {home_name}")
                             continue
