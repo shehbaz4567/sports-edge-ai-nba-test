@@ -194,6 +194,34 @@ def _brier_score(rows):
         scores.append((probability - outcome) ** 2)
     return (sum(scores) / len(scores)) if scores else None
 
+def calibration_by_probability():
+    """Group settled wins/losses into probability bands for a simple calibration check."""
+    with conn() as c:
+        rows = c.execute(
+            "SELECT probability, result FROM bets WHERE result IN ('WIN', 'LOSS')"
+        ).fetchall()
+    bands = [
+        {"Probability band": label, "_predicted": [], "_wins": 0}
+        for label in ("0–20%", "20–40%", "40–60%", "60–80%", "80–100%")
+    ]
+    for row in rows:
+        probability = float(row["probability"])
+        index = min(4, max(0, int(probability * 5)))
+        bands[index]["_predicted"].append(probability)
+        bands[index]["_wins"] += int(row["result"] == "WIN")
+    result = []
+    for band in bands:
+        count = len(band["_predicted"])
+        if count:
+            result.append({
+                "Probability band": band["Probability band"],
+                "Bets": count,
+                "Average predicted win rate": sum(band["_predicted"]) / count,
+                "Observed win rate": band["_wins"] / count,
+            })
+    return result
+
+
 def performance_summary():
     """Summarize settled paper results; pushes are excluded from win rate."""
     with conn() as c:
