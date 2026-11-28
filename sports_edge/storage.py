@@ -168,3 +168,29 @@ def export_backup():
         "settings": settings,
     }
     return json.dumps(payload, indent=2, allow_nan=False)
+
+
+def performance_summary():
+    """Summarize settled paper results; pushes are excluded from win rate."""
+    with conn() as c:
+        row = c.execute("""SELECT
+            COUNT(CASE WHEN result IN ('WIN', 'LOSS') THEN 1 END) decisive,
+            COUNT(CASE WHEN result='WIN' THEN 1 END) wins,
+            COUNT(CASE WHEN result='LOSS' THEN 1 END) losses,
+            COUNT(CASE WHEN result='PUSH' THEN 1 END) pushes,
+            COALESCE(SUM(CASE WHEN result!='OPEN' THEN stake ELSE 0 END), 0) settled_stakes,
+            COALESCE(SUM(CASE WHEN result!='OPEN' THEN pnl ELSE 0 END), 0) net_pnl
+            FROM bets""").fetchone()
+    decisive = int(row["decisive"] or 0)
+    settled_stakes = float(row["settled_stakes"] or 0.0)
+    net_pnl = float(row["net_pnl"] or 0.0)
+    return {
+        "wins": int(row["wins"] or 0),
+        "losses": int(row["losses"] or 0),
+        "pushes": int(row["pushes"] or 0),
+        "decisive": decisive,
+        "win_rate": (int(row["wins"] or 0) / decisive) if decisive else None,
+        "settled_stakes": settled_stakes,
+        "net_pnl": net_pnl,
+        "roi": (net_pnl / settled_stakes) if settled_stakes else None,
+    }
