@@ -75,6 +75,21 @@ def test_offseason_regression_shrinks_ratings_toward_average():
     assert regress_ratings_to_mean({"average": 1500})["average"] == 1500
 
 
+def test_holdout_applies_offseason_regression_before_test_season():
+    from sports_edge.elo import backtest_holdout
+
+    games = pd.DataFrame([
+        {"season": 2024, "date": "2024-01-01", "home_team": "A", "away_team": "B", "home_score": 120, "away_score": 80, "neutral": False},
+        {"season": 2025, "date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90, "neutral": False},
+    ])
+    regressed = backtest_holdout(games, test_season=2025, offseason_carryover=0.0)
+    retained = backtest_holdout(games, test_season=2025, offseason_carryover=1.0)
+    p_regressed = regressed["predictions"].iloc[0]["home_win_probability"]
+    p_retained = retained["predictions"].iloc[0]["home_win_probability"]
+    assert p_regressed < p_retained
+    assert regressed["offseason_carryover"] == 0.0
+
+
 def test_offseason_regression_rejects_invalid_carryover():
     import pytest
     from sports_edge.elo import regress_ratings_to_mean
