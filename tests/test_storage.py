@@ -237,6 +237,40 @@ def test_restore_refuses_nonempty_database_without_changing_it(tmp_path, monkeyp
     assert storage.get_setting("starting_bankroll") == "100.0"
 
 
+def test_restore_rejects_duplicate_bet_ids(tmp_path, monkeypatch):
+    import json
+    import pytest
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "restore-duplicates.db")
+    storage.init_db()
+    bet = {
+        "id": 1, "created_at": "2026-01-01T00:00:00+00:00",
+        "sport": "NBA", "event": "A vs B", "market": "Moneyline",
+        "odds": 2.0, "probability": 0.5, "stake": 1.0, "result": "OPEN",
+    }
+    payload = {"schema_version": 1, "currency": "CAD", "bets": [bet, bet], "settings": {}}
+    with pytest.raises(ValueError, match="duplicate bet IDs"):
+        storage.restore_backup(json.dumps(payload))
+    assert storage.load_bets().empty
+
+
+def test_restore_rejects_nonfinite_and_out_of_range_values(tmp_path, monkeypatch):
+    import json
+    import pytest
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "restore-values.db")
+    storage.init_db()
+    bet = {
+        "id": 1, "created_at": "2026-01-01T00:00:00+00:00",
+        "sport": "NBA", "event": "A vs B", "market": "Moneyline",
+        "odds": 2.0, "probability": 1.5, "stake": 1.0, "result": "OPEN",
+    }
+    payload = {"schema_version": 1, "currency": "CAD", "bets": [bet], "settings": {}}
+    with pytest.raises(ValueError, match="out-of-range"):
+        storage.restore_backup(json.dumps(payload))
+    assert storage.load_bets().empty
+
+
 def test_restore_rejects_invalid_backup(tmp_path, monkeypatch):
     import pytest
 
