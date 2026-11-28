@@ -159,3 +159,13 @@ def test_zero_daily_exposure_cap_disables_only_that_limit(tmp_path, monkeypatch)
     storage.add_bet(candidate, 1.0)
     status = storage.risk_status(100.0, 0.0, 0.0, 0.0)
     assert status["halted"] is False
+
+
+def test_app_settings_persist_and_return_default(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "settings-test.db")
+    storage.init_db()
+    assert storage.get_setting("starting_bankroll", "100.0") == "100.0"
+    storage.set_setting("starting_bankroll", 250.0)
+    assert storage.get_setting("starting_bankroll") == "250.0"
+    storage.set_setting("starting_bankroll", 300.0)
+    assert storage.get_setting("starting_bankroll") == "300.0"
