@@ -194,3 +194,31 @@ def performance_summary():
         "net_pnl": net_pnl,
         "roi": (net_pnl / settled_stakes) if settled_stakes else None,
     }
+
+
+def performance_by_sport():
+    """Return settled performance grouped by sport, with pushes excluded from win rate."""
+    with conn() as c:
+        rows = c.execute("""SELECT sport,
+            COUNT(CASE WHEN result IN ('WIN', 'LOSS') THEN 1 END) decisive,
+            COUNT(CASE WHEN result='WIN' THEN 1 END) wins,
+            COUNT(CASE WHEN result='LOSS' THEN 1 END) losses,
+            COUNT(CASE WHEN result='PUSH' THEN 1 END) pushes,
+            COALESCE(SUM(CASE WHEN result!='OPEN' THEN stake ELSE 0 END), 0) settled_stakes,
+            COALESCE(SUM(CASE WHEN result!='OPEN' THEN pnl ELSE 0 END), 0) net_pnl
+            FROM bets WHERE result!='OPEN' GROUP BY sport ORDER BY sport""").fetchall()
+    result = []
+    for row in rows:
+        decisive = int(row["decisive"] or 0)
+        stakes = float(row["settled_stakes"] or 0.0)
+        pnl = float(row["net_pnl"] or 0.0)
+        result.append({
+            "Sport": row["sport"],
+            "Wins": int(row["wins"] or 0),
+            "Losses": int(row["losses"] or 0),
+            "Pushes": int(row["pushes"] or 0),
+            "Win rate": (int(row["wins"] or 0) / decisive) if decisive else None,
+            "Net P/L (CAD)": pnl,
+            "ROI": (pnl / stakes) if stakes else None,
+        })
+    return result
