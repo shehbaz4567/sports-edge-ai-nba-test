@@ -1,4 +1,5 @@
 import sqlite3
+import math
 from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -24,13 +25,32 @@ def init_db():
         )""")
 
 def add_bet(candidate, stake):
+    """Record a validated paper bet; never accept malformed financial inputs."""
+    try:
+        odds = float(candidate["odds"])
+        probability = float(candidate["probability"])
+        stake = float(stake)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("A paper bet needs valid odds, probability and stake values.") from exc
+    if not all(math.isfinite(value) for value in (odds, probability, stake)):
+        raise ValueError("Odds, probability and stake must be finite numbers.")
+    if odds <= 1:
+        raise ValueError("Decimal odds must be greater than 1.")
+    if not 0 < probability < 1:
+        raise ValueError("Probability must be between 0 and 1.")
+    if stake <= 0:
+        raise ValueError("Paper stake must be greater than zero.")
+    for field in ("sport", "event", "market"):
+        if not str(candidate.get(field, "")).strip():
+            raise ValueError(f"{field.title()} is required for a paper bet.")
     with conn() as c:
         c.execute("""INSERT INTO bets
         (created_at,sport,event,market,odds,probability,stake,verified,note)
         VALUES (?,?,?,?,?,?,?,?,?)""",
-        (datetime.now(timezone.utc).isoformat(), candidate["sport"], candidate["event"],
-         candidate["market"], float(candidate["odds"]), float(candidate["probability"]),
-         float(stake), int(candidate.get("verified", False)), candidate.get("note","")))
+        (datetime.now(timezone.utc).isoformat(), str(candidate["sport"]).strip(),
+         str(candidate["event"]).strip(), str(candidate["market"]).strip(),
+         odds, probability, stake, int(candidate.get("verified", False)),
+         str(candidate.get("note", ""))))
 
 def load_bets():
     with conn() as c:
