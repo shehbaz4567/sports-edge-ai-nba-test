@@ -3,7 +3,7 @@ import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
-from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary, performance_by_sport
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
@@ -100,6 +100,14 @@ p1.metric("Win rate (decided bets)", "—" if performance["win_rate"] is None el
 p2.metric("Paper ROI", "—" if performance["roi"] is None else f"{performance['roi'] * 100:+.1f}%")
 p3.metric("W / L / Push", f"{performance['wins']} / {performance['losses']} / {performance['pushes']}")
 st.caption("Performance uses settled paper bets only. Win rate excludes pushes; ROI is net settled profit/loss divided by settled stakes. Historical paper results do not predict future performance.")
+sport_performance = performance_by_sport()
+if sport_performance:
+    st.markdown("**Performance by sport**")
+    sport_frame = pd.DataFrame(sport_performance)
+    sport_frame["Win rate"] = sport_frame["Win rate"].map(lambda value: "—" if pd.isna(value) else f"{value:.1%}")
+    sport_frame["ROI"] = sport_frame["ROI"].map(lambda value: "—" if pd.isna(value) else f"{value:+.1%}")
+    st.dataframe(sport_frame, use_container_width=True, hide_index=True)
+
 if risk["halted"]:
     st.error("PAPER-TRADING STOP ACTIVE: " + risk["reason"] + ". New paper bets are blocked.")
 else:
