@@ -19,6 +19,9 @@ def validate_game_logs(frame: pd.DataFrame) -> pd.DataFrame:
     data["player"] = data["player"].astype(str).str.strip()
     data["stat"] = data["stat"].astype(str).str.strip().str.lower()
     data["value"] = pd.to_numeric(data["value"], errors="coerce")
+    if "game_date" in data.columns:
+        data["game_date"] = pd.to_datetime(data["game_date"], errors="coerce", utc=True)
+        data = data.dropna(subset=["game_date"]).sort_values("game_date")
     data = data.dropna(subset=["value"])
     data = data[(data["player"] != "") & (data["stat"] != "")]
     if data.empty:
@@ -53,6 +56,11 @@ def evaluate_prop(
     under_n = int((values < line).sum())
     push_n = int((values == line).sum())
     n = len(values)
+    recent5 = values.tail(5)
+    recent10 = values.tail(10)
+    # Recency-weighted descriptive average; newest game receives the highest weight.
+    weights = [0.85 ** (len(values) - 1 - i) for i in range(len(values))]
+    weighted_mean = float((values.to_numpy() * weights).sum() / sum(weights))
     # Exclude pushes from the binary hit-rate denominator.
     decided = over_n + under_n
     over_rate = over_n / decided if decided else None
@@ -79,8 +87,12 @@ def evaluate_prop(
         "under_rate": under_rate,
         "mean": float(values.mean()),
         "median": float(values.median()),
+        "last_5_mean": float(recent5.mean()),
+        "last_10_mean": float(recent10.mean()),
+        "recency_weighted_mean": weighted_mean,
+        "recent_vs_season": float(recent5.mean() - values.mean()),
         "std_dev": float(values.std(ddof=1)) if n > 1 else 0.0,
         "over_price": price_result(over_odds, over_rate),
         "under_price": price_result(under_odds, under_rate),
-        "warning": "Historical hit rate is descriptive, not a calibrated forecast. It does not adjust for minutes, role, injuries, opponent, pace or line movement.",
+        "warning": "Historical averages and hit rates are descriptive, not calibrated forecasts. They do not adjust for expected minutes, role, injuries, opponent, pace or line movement. Provide game_date to ensure recent-form calculations use chronological order.",
     }
