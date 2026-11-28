@@ -3,7 +3,7 @@ import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
-from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary, performance_by_sport, calibration_by_probability, database_backend
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, restore_backup, performance_summary, performance_by_sport, calibration_by_probability, database_backend
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
@@ -224,6 +224,22 @@ with tab3:
         mime="application/json",
         help="Includes paper bets and saved risk settings. Store this file somewhere private.",
     )
+    st.markdown("**Restore a full JSON backup**")
+    st.caption("Restore is permitted only into a completely empty database. It never merges with or overwrites existing records.")
+    restore_file = st.file_uploader("Choose Sports Edge backup (JSON)", type=["json"], key="backup_restore_file")
+    restore_confirm = st.checkbox("I understand this restores into an empty database only.", key="backup_restore_confirm")
+    if st.button("Restore backup into empty database", disabled=not (restore_file and restore_confirm)):
+        try:
+            if restore_file.size > 5 * 1024 * 1024:
+                raise ValueError("Backup file is larger than the 5 MB limit.")
+            result = restore_backup(restore_file.getvalue().decode("utf-8"))
+            st.success(f"Restored {result['bets']} paper bets and {result['settings']} settings. Refreshing the dashboard.")
+            st.rerun()
+        except (ValueError, UnicodeDecodeError) as exc:
+            st.error(str(exc))
+        except Exception:
+            st.error("Restore failed. No success was reported; check the database connection and backup file.")
+
     if bets.empty:
         st.write("No paper bets logged yet.")
     else:
