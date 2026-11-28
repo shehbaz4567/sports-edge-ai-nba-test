@@ -1,0 +1,13 @@
+services:
+  sports-edge:
+    build: .
+    ports:
+      - "8501:8501"
+    restart: unless-stopped
+    environment:
+      - ODDS_API_KEY=${ODDS_API_KEY:-}
+      - NTFY_TOPIC=${NTFY_TOPIC:-}
+    volumes:
+      - sports_edge_data:/app/data
+volumes:
+  sports_edge_data:
