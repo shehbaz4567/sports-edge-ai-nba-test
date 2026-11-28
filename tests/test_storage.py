@@ -386,3 +386,29 @@ def test_probability_calibration_bands_empty_without_settled_decisions(tmp_path,
     monkeypatch.setattr(storage, "DB", tmp_path / "empty-calibration-bands.db")
     storage.init_db()
     assert storage.calibration_by_probability() == []
+
+
+
+def test_postgres_placeholder_translation():
+    assert storage._postgres_sql("SELECT * FROM bets WHERE id=? AND result=?") == (
+        "SELECT * FROM bets WHERE id=%s AND result=%s"
+    )
+
+
+def test_postgres_connection_adapter_translates_placeholders():
+    class FakeConnection:
+        def __init__(self):
+            self.sql = None
+            self.parameters = None
+
+        def execute(self, sql, parameters=()):
+            self.sql = sql
+            self.parameters = parameters
+            return "cursor"
+
+    raw = FakeConnection()
+    adapter = storage._PostgresConnection(raw)
+    result = adapter.execute("SELECT * FROM bets WHERE id=?", (7,))
+    assert result == "cursor"
+    assert raw.sql == "SELECT * FROM bets WHERE id=%s"
+    assert raw.parameters == (7,)
