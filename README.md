@@ -83,3 +83,9 @@ The projection is exploratory and is not a calibrated probability. The opponent 
 FanDuel Canada and bet365 Canada prices are entered manually by the user. No sportsbook login, scraping, account access or bet placement is implemented.
 
 **Data-source constraint:** NBA.com terms restrict NBA statistics to private non-commercial/news uses and expressly prohibit use in connection with gambling activity. Do not use NBA.com/Stats data as an automated source for this betting-oriented feature without written permission. The app currently requires game logs from a source whose terms permit this use; source licensing and accuracy must be checked before integration.
+
+
+### Experimental probability and price comparison
+The Player Props Lab can convert the historical sample standard deviation and a weighted projection into an experimental normal-approximation OVER/UNDER probability. Integer lines include an estimated push mass using a half-unit continuity correction. The app displays fair odds and compares the experimental probability with manually entered FanDuel Canada and bet365 Canada prices to calculate model-estimated EV.
+
+This is an uncalibrated statistical approximation, not a trained model. Player stat distributions may be skewed or role-dependent, and a small game-log sample can produce unstable estimates. Do not treat positive model-estimated EV as a demonstrated profitable edge. Calibration and walk-forward backtesting against historical closing prices and outcomes are required before the model can support betting decisions.
