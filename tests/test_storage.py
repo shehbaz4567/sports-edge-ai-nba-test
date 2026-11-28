@@ -169,3 +169,30 @@ def test_app_settings_persist_and_return_default(tmp_path, monkeypatch):
     assert storage.get_setting("starting_bankroll") == "250.0"
     storage.set_setting("starting_bankroll", 300.0)
     assert storage.get_setting("starting_bankroll") == "300.0"
+
+
+def test_full_backup_contains_bets_and_settings(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "backup-test.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Team A vs Team B",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.55,
+        "verified": True,
+        "note": "test entry",
+    }
+    storage.add_bet(candidate, 1.0)
+    storage.set_setting("starting_bankroll", 100.0)
+    storage.set_setting("daily_cap", 3.0)
+
+    backup = json.loads(storage.export_backup())
+    assert backup["schema_version"] == 1
+    assert backup["currency"] == "CAD"
+    assert len(backup["bets"]) == 1
+    assert backup["bets"][0]["event"] == "Team A vs Team B"
+    assert backup["settings"]["starting_bankroll"] == "100.0"
+    assert backup["settings"]["daily_cap"] == "3.0"
