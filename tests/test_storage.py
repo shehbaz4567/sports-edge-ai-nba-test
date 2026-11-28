@@ -65,3 +65,48 @@ def test_zero_loss_and_drawdown_stops_disable_those_limits(tmp_path, monkeypatch
     status = storage.risk_status(100.0, 3.0, 0.0, 0.0)
     assert status["halted"] is False
     assert status["reason"] == ""
+
+
+def test_loss_and_push_settlements_calculate_correct_profit_loss(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "outcomes-test.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Team A vs Team B",
+        "market": "Moneyline",
+        "odds": 2.5,
+        "probability": 0.4,
+    }
+    storage.add_bet(candidate, 2.0)
+    loss_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(candidate, 2.0)
+    push_id = int(storage.load_bets().iloc[0]["id"])
+
+    assert storage.update_result(loss_id, "LOSS") is True
+    assert storage.update_result(push_id, "PUSH") is True
+    settled = storage.load_bets().set_index("id")
+    assert settled.loc[loss_id, "pnl"] == -2.0
+    assert settled.loc[push_id, "pnl"] == 0.0
+
+
+def test_daily_and_overall_loss_stops_trigger_at_configured_thresholds(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "loss-stops-test.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Team A vs Team B",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.5,
+    }
+    storage.add_bet(candidate, 2.0)
+    bet_id = int(storage.load_bets().iloc[0]["id"])
+    storage.update_result(bet_id, "LOSS")
+
+    daily = storage.risk_status(100.0, 10.0, 2.0, 20.0)
+    assert daily["halted"] is True
+    assert daily["reason"] == "daily loss stop reached"
+
+    overall = storage.risk_status(100.0, 10.0, 10.0, 2.0)
+    assert overall["halted"] is True
+    assert overall["reason"] == "overall drawdown stop reached"
