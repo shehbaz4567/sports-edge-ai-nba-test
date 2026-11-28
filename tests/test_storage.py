@@ -334,14 +334,17 @@ def test_brier_score_measures_probability_error_for_settled_binary_bets(tmp_path
 
     summary = storage.performance_summary()
     assert summary["brier_score"] == pytest.approx((0.2**2 + 0.3**2) / 2)
+    assert summary["calibration_bets"] == 2
     by_sport = storage.performance_by_sport()
     assert by_sport[0]["Brier score"] == pytest.approx(0.065)
+    assert by_sport[0]["Calibration bets"] == 2
 
 
 def test_brier_score_is_none_without_decided_binary_bets(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "DB", tmp_path / "empty-brier-test.db")
     storage.init_db()
     assert storage.performance_summary()["brier_score"] is None
+    assert storage.performance_summary()["calibration_bets"] == 0
     assert storage.performance_by_sport() == []
 
 
