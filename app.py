@@ -19,7 +19,7 @@ with st.sidebar:
     st.header("Bankroll controls")
     bankroll = st.number_input("Paper bankroll (CAD)", min_value=0.0, value=100.0, step=5.0)
     max_bet = st.number_input("Maximum stake per bet (CAD)", min_value=0.0, value=1.0, step=0.25)
-    daily_cap = st.number_input("Maximum daily exposure (CAD)", min_value=0.0, value=3.0, step=0.5)
+    daily_cap = st.number_input("Maximum daily exposure (CAD, 0 disables)", min_value=0.0, value=3.0, step=0.5)
     daily_stop = st.number_input("Daily loss stop (CAD, 0 disables)", min_value=0.0, value=3.0, step=0.5)
     drawdown_limit = st.number_input("Overall drawdown stop (CAD, 0 disables)", min_value=0.0, value=20.0, step=1.0)
     min_edge = st.slider("Minimum estimated edge (%)", 0.0, 15.0, 3.0, 0.5)
@@ -79,7 +79,7 @@ with tab1:
             stake_error = paper_stake_error(
                 stake, max_bet,
                 summary["bankroll"] - summary["open_stakes"],
-                daily_cap - risk["today_exposure"],
+                None if daily_cap == 0 else daily_cap - risk["today_exposure"],
                 halted=risk["halted"],
             )
             if stake_error:
