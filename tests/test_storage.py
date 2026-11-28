@@ -343,3 +343,43 @@ def test_brier_score_is_none_without_decided_binary_bets(tmp_path, monkeypatch):
     storage.init_db()
     assert storage.performance_summary()["brier_score"] is None
     assert storage.performance_by_sport() == []
+
+
+def test_probability_calibration_bands_use_settled_wins_and_losses_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "calibration-bands.db")
+    storage.init_db()
+    entries = [
+        (0.10, "LOSS"),
+        (0.20, "WIN"),
+        (0.45, "WIN"),
+        (0.55, "LOSS"),
+        (0.80, "WIN"),
+        (0.90, "LOSS"),
+    ]
+    for index, (probability, outcome) in enumerate(entries):
+        candidate = {"sport": "NBA", "event": f"Game {index}", "market": "Moneyline",
+                     "odds": 2.0, "probability": probability}
+        storage.add_bet(candidate, 1.0)
+        bet_id = int(storage.load_bets().iloc[0]["id"])
+        assert storage.update_result(bet_id, outcome)
+
+    open_candidate = {"sport": "NBA", "event": "Still open", "market": "Moneyline",
+                      "odds": 2.0, "probability": 0.99}
+    storage.add_bet(open_candidate, 1.0)
+
+    bands = storage.calibration_by_probability()
+    assert [row["Probability band"] for row in bands] == ["0–20%", "20–40%", "40–60%", "80–100%"]
+    assert bands[0]["Bets"] == 1
+    assert bands[0]["Observed win rate"] == 0.0
+    assert bands[1]["Bets"] == 1
+    assert bands[1]["Observed win rate"] == 1.0
+    assert bands[2]["Average predicted win rate"] == pytest.approx(0.5)
+    assert bands[2]["Observed win rate"] == 0.5
+    assert bands[3]["Bets"] == 2
+    assert bands[3]["Observed win rate"] == 0.5
+
+
+def test_probability_calibration_bands_empty_without_settled_decisions(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "empty-calibration-bands.db")
+    storage.init_db()
+    assert storage.calibration_by_probability() == []
