@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timezone
-from sports_edge.core import evaluate_candidate, kelly_fraction
+from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
 from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
@@ -72,12 +72,14 @@ with tab1:
         st.caption("EV = probability × decimal odds − 1. This estimate is only as reliable as the probability input; it does not account for model error.")
         if r["qualifies"] and cand["verified"]:
             stake = min(max_bet, bankroll*0.01)
-            if risk["halted"]:
-                st.error("Risk stop is active; no new paper bet can be recorded.")
-            elif stake > max(0.0, summary["bankroll"]-summary["open_stakes"]):
-                st.warning("Not enough available paper bankroll for this stake.")
-            elif stake > max(0.0, daily_cap-risk["today_exposure"]):
-                st.warning("Not enough remaining daily exposure allowance for this stake.")
+            stake_error = paper_stake_error(
+                stake, max_bet,
+                summary["bankroll"] - summary["open_stakes"],
+                daily_cap - risk["today_exposure"],
+                halted=risk["halted"],
+            )
+            if stake_error:
+                st.warning(stake_error)
             elif st.button(f"Record ${stake:.2f} paper bet"):
                 add_bet(cand, stake)
                 if st.secrets.get("NTFY_TOPIC", ""):
@@ -98,16 +100,16 @@ with tab2:
         verified2 = st.checkbox("FanDuel price manually verified", key="verified2")
         go = st.form_submit_button("Log paper bet")
     if go:
-        if risk["halted"]:
-            st.error("Risk stop is active; no new paper bet can be recorded.")
+        stake_error = paper_stake_error(
+            stake2, max_bet,
+            summary["bankroll"] - summary["open_stakes"],
+            daily_cap - risk["today_exposure"],
+            halted=risk["halted"],
+        )
+        if stake_error:
+            st.error(stake_error)
         elif not verified2:
             st.error("Verify the price in FanDuel first.")
-        elif stake2 > max_bet:
-            st.error("Stake exceeds the configured per-bet limit.")
-        elif stake2 > max(0.0, summary["bankroll"]-summary["open_stakes"]):
-            st.error("Stake would exceed the available paper bankroll.")
-        elif stake2 > max(0.0, daily_cap-risk["today_exposure"]):
-            st.error("Stake would exceed the remaining daily exposure cap.")
         else:
             data={"sport":sport2,"event":event2,"market":market2,"odds":odds2,"probability":prob2/100,"verified":verified2,"note":"Manual paper entry"}
             add_bet(data, stake2)
