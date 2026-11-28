@@ -74,6 +74,8 @@ with tab1:
             stake = min(max_bet, bankroll*0.01)
             if risk["halted"]:
                 st.error("Risk stop is active; no new paper bet can be recorded.")
+            elif stake > max(0.0, summary["bankroll"]-summary["open_stakes"]):
+                st.warning("Not enough available paper bankroll for this stake.")
             elif stake > max(0.0, daily_cap-risk["today_exposure"]):
                 st.warning("Not enough remaining daily exposure allowance for this stake.")
             elif st.button(f"Record ${stake:.2f} paper bet"):
@@ -102,6 +104,8 @@ with tab2:
             st.error("Verify the price in FanDuel first.")
         elif stake2 > max_bet:
             st.error("Stake exceeds the configured per-bet limit.")
+        elif stake2 > max(0.0, summary["bankroll"]-summary["open_stakes"]):
+            st.error("Stake would exceed the available paper bankroll.")
         elif stake2 > max(0.0, daily_cap-risk["today_exposure"]):
             st.error("Stake would exceed the remaining daily exposure cap.")
         else:
@@ -142,8 +146,8 @@ with tab4:
 **Not included / not claimed**
 - No autonomous FanDuel login, deposits or bet placement.
 - No guaranteed or fabricated AI predictions.
-- No live odds feed is active until you configure a licensed data provider/API key.
-- Five-minute polling is a scheduler target; provider rate limits and active-event detection must be respected.
+- Live odds can be fetched on demand when an API key is configured; this app does not continuously poll.
+- Five-minute polling requires a separate reliable scheduler and must respect provider rate limits.
 
 **Optional data feed**
 Configure `ODDS_API_KEY` in Streamlit secrets or environment variables. The included integration is a starter adapter for The Odds API. It fetches odds where supported; it does not establish FanDuel Canada availability. Always manually verify the actual FanDuel Canada price.
@@ -236,6 +240,9 @@ with tab6:
         st.caption(f"Trained on {holdout['training_games']:,} earlier games. Tested on {holdout['games_tested']:,} games from {holdout['test_start'].date()} to {holdout['test_end'].date()}. Ratings are regressed toward 1500 between seasons (75% carryover assumption); each test result updates ratings only after its prediction.")
         st.dataframe(holdout["predictions"].tail(20), use_container_width=True, hide_index=True)
 
+    saved_ratings = st.session_state.get("nba_elo_ratings", {})
+    saved_teams = st.session_state.get("nba_elo_teams", [])
+
     report = st.session_state.get("nba_elo_report")
     if report:
         m1, m2, m3 = st.columns(3)
@@ -249,8 +256,6 @@ with tab6:
         st.subheader("Most recent pre-game predictions")
         st.dataframe(report["predictions"].tail(20), use_container_width=True, hide_index=True)
 
-    saved_ratings = st.session_state.get("nba_elo_ratings", {})
-    saved_teams = st.session_state.get("nba_elo_teams", [])
     if saved_teams:
         st.subheader("Compare offseason-adjusted Elo with available NBA odds")
         st.caption("This is a model-versus-market comparison, not a betting recommendation. Ratings start from the last historical season (ending April 2026) and are regressed 25% toward league average as an experimental offseason adjustment. They are not trained on 2026–27 results.")
