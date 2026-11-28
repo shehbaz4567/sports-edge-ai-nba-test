@@ -31,6 +31,57 @@ def validate_game_logs(frame: pd.DataFrame) -> pd.DataFrame:
     return data
 
 
+def project_prop(
+    game_logs: pd.DataFrame,
+    player: str,
+    stat: str,
+    expected_minutes: float | None = None,
+    min_games: int = 8,
+) -> dict:
+    """Create a transparent weighted projection; optional minutes normalize per-minute production."""
+    data = validate_game_logs(game_logs)
+    rows = data[
+        data["player"].str.casefold().eq(player.strip().casefold())
+        & data["stat"].str.casefold().eq(stat.strip().casefold())
+    ].copy()
+    if len(rows) < min_games:
+        raise ValueError(f"Only {len(rows)} game logs found; at least {min_games} are required.")
+    values = rows["value"].astype(float)
+    weights = pd.Series(
+        [0.85 ** (len(values) - 1 - i) for i in range(len(values))],
+        index=values.index,
+        dtype=float,
+    )
+    minutes_adjusted = False
+    if expected_minutes is not None:
+        expected_minutes = float(expected_minutes)
+        if not math.isfinite(expected_minutes) or expected_minutes <= 0:
+            raise ValueError("Expected minutes must be a positive finite number.")
+        if "minutes" not in rows.columns:
+            raise ValueError("To adjust a projection for expected minutes, CSV must include a minutes column.")
+        minutes = pd.to_numeric(rows["minutes"], errors="coerce")
+        valid = minutes.notna() & (minutes > 0)
+        rows = rows.loc[valid]
+        values = values.loc[valid]
+        weights = weights.loc[valid]
+        minutes = minutes.loc[valid]
+        if len(values) < min_games:
+            raise ValueError(f"Only {len(values)} valid minute records found; at least {min_games} are required.")
+        rates = values / minutes
+        projection = float((rates * weights).sum() / weights.sum() * expected_minutes)
+        minutes_adjusted = True
+    else:
+        projection = float((values * weights).sum() / weights.sum())
+    return {
+        "projection": projection,
+        "games": int(len(values)),
+        "minutes_adjusted": minutes_adjusted,
+        "expected_minutes": expected_minutes,
+        "method": "Recency-weighted per-minute rate × expected minutes" if minutes_adjusted else "Recency-weighted game-log average",
+        "warning": "Exploratory projection only; not a calibrated probability. It does not model opponent, usage, injuries, starting role, pace, blowout risk or uncertainty in playing time.",
+    }
+
+
 def evaluate_prop(
     game_logs: pd.DataFrame,
     player: str,
