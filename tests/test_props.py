@@ -69,3 +69,33 @@ def test_game_dates_are_sorted_chronologically():
     })
     result = evaluate_prop(logs, "Player A", "points", 25)
     assert result["last_5_mean"] == pytest.approx(20.0)
+
+
+
+def test_minutes_adjusted_projection_uses_per_minute_rates():
+    from sports_edge.props import project_prop
+
+    logs = pd.DataFrame({
+        "player": ["Player A"] * 8,
+        "stat": ["points"] * 8,
+        "value": [20, 20, 20, 20, 20, 20, 20, 20],
+        "minutes": [20, 20, 20, 20, 20, 20, 20, 20],
+    })
+    result = project_prop(logs, "Player A", "points", expected_minutes=30)
+    assert result["projection"] == pytest.approx(30.0)
+    assert result["minutes_adjusted"] is True
+
+
+def test_projection_requires_minutes_column_for_minutes_adjustment():
+    from sports_edge.props import project_prop
+
+    with pytest.raises(ValueError, match="minutes column"):
+        project_prop(sample_logs(), "Player A", "points", expected_minutes=30)
+
+
+def test_projection_rejects_nonpositive_expected_minutes():
+    from sports_edge.props import project_prop
+
+    logs = sample_logs().assign(minutes=[30] * 10)
+    with pytest.raises(ValueError, match="positive finite"):
+        project_prop(logs, "Player A", "points", expected_minutes=0)
