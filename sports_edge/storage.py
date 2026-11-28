@@ -11,8 +11,16 @@ DB.parent.mkdir(parents=True, exist_ok=True)
 
 
 def _database_url():
-    """Read an optional PostgreSQL URL from the hosting environment/secrets."""
-    return os.getenv("DATABASE_URL", "").strip()
+    """Read the optional PostgreSQL URL from env vars or Streamlit secrets."""
+    value = os.getenv("DATABASE_URL", "").strip()
+    if value:
+        return value
+    try:
+        import streamlit as st
+        return str(st.secrets.get("DATABASE_URL", "")).strip()
+    except Exception:
+        # Streamlit secrets are unavailable during local tests or SQLite-only use.
+        return ""
 
 
 def _postgres_sql(sql):
