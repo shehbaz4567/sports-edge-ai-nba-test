@@ -200,6 +200,54 @@ def test_full_backup_contains_bets_and_settings(tmp_path, monkeypatch):
     assert backup["settings"]["daily_cap"] == "3.0"
 
 
+def test_restore_backup_only_into_empty_database(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "restore-test.db")
+    storage.init_db()
+    payload = {
+        "schema_version": 1,
+        "currency": "CAD",
+        "bets": [{
+            "id": 7, "created_at": "2026-01-01T00:00:00+00:00",
+            "sport": "NBA Basketball", "event": "A vs B", "market": "Moneyline",
+            "odds": 2.0, "probability": 0.55, "stake": 1.0, "verified": 1,
+            "note": "backup test", "result": "OPEN", "pnl": 0.0, "settled_at": None,
+        }],
+        "settings": {"starting_bankroll": "100.0", "daily_cap": "3.0"},
+    }
+    restored = storage.restore_backup(json.dumps(payload))
+    assert restored == {"bets": 1, "settings": 2}
+    bets = storage.load_bets()
+    assert int(bets.iloc[0]["id"]) == 7
+    assert bets.iloc[0]["event"] == "A vs B"
+    assert storage.get_setting("daily_cap") == "3.0"
+
+
+def test_restore_refuses_nonempty_database_without_changing_it(tmp_path, monkeypatch):
+    import json
+    import pytest
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "restore-nonempty.db")
+    storage.init_db()
+    storage.set_setting("starting_bankroll", "100.0")
+    payload = {"schema_version": 1, "currency": "CAD", "bets": [], "settings": {}}
+    with pytest.raises(ValueError, match="completely empty"):
+        storage.restore_backup(json.dumps(payload))
+    assert storage.get_setting("starting_bankroll") == "100.0"
+
+
+def test_restore_rejects_invalid_backup(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "restore-invalid.db")
+    storage.init_db()
+    with pytest.raises(ValueError, match="valid JSON"):
+        storage.restore_backup("not json")
+    with pytest.raises(ValueError, match="schema version"):
+        storage.restore_backup('{"schema_version": 99, "bets": [], "settings": {}}')
+
+
 def test_settlement_records_timestamp_and_existing_database_migrates(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "DB", tmp_path / "legacy-ledger.db")
     # Simulate a database created before the settled_at column existed.
