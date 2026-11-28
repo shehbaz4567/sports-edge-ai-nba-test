@@ -269,7 +269,10 @@ with tab3:
 with tab4:
     st.subheader("Deployment and data connections")
     st.info(f"Active paper-ledger storage: **{database_backend()}**. PostgreSQL is active only when DATABASE_URL is configured; otherwise this app uses local SQLite.")
-    st.error("Important: this test app uses SQLite on Streamlit Community Cloud. Its local filesystem is not persistent; a restart or redeploy can erase the paper ledger and saved settings. Download a private JSON backup from Bet History before relying on any recorded data.")
+    if database_backend() == "SQLite":
+        st.error("Important: SQLite is currently active on Streamlit Community Cloud. Its local filesystem is not persistent; a restart or redeploy can erase the paper ledger and saved settings. Download a private JSON backup from Bet History before relying on any recorded data.")
+    else:
+        st.success("PostgreSQL is currently active. Paper bets and settings are stored in the configured database rather than the app local filesystem. Keep private backups anyway; database persistence is not a substitute for backups.")
     st.warning("This test repository is public. The app password is only a lightweight access gate, not strong authentication. Do not store sensitive information or share the password.")
     st.markdown("""
 **Included in this MVP**
