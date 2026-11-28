@@ -27,3 +27,33 @@ def test_daily_risk_uses_alberta_calendar_day(tmp_path, monkeypatch):
     assert status["today_exposure"] == 1.0
     assert status["today_pnl"] == -1.0
     assert status["total_pnl"] == -3.0
+
+
+def test_paper_bet_can_only_be_settled_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "settlement-test.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Team A vs Team B",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.6,
+        "verified": True,
+    }
+    storage.add_bet(candidate, 1.0)
+    bet_id = int(storage.load_bets().iloc[0]["id"])
+
+    assert storage.update_result(bet_id, "WIN") is True
+    assert storage.update_result(bet_id, "LOSS") is False
+    settled = storage.load_bets().iloc[0]
+    assert settled["result"] == "WIN"
+    assert settled["pnl"] == 1.0
+
+
+def test_settlement_rejects_unknown_result(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "invalid-settlement-test.db")
+    storage.init_db()
+    with pytest.raises(ValueError):
+        storage.update_result(999, "MAYBE")
