@@ -22,7 +22,15 @@ streamlit run app.py
 Open http://localhost:8501.
 
 ## Cloud deployment
-Deploy the Dockerfile or docker-compose stack to a reputable cloud VM/container host. Persist `/app/data` so the SQLite ledger survives restarts. Streamlit Community Cloud should be treated as a demo/test host for this SQLite setup; its local filesystem is not a dependable permanent database. Put the app behind HTTPS and authentication or a VPN. Do not expose an unauthenticated dashboard to the public internet.
+The Streamlit app requires an `APP_PASSWORD` secret before it will show the dashboard. In Streamlit Community Cloud, open **Manage app → Settings → Secrets** and add:
+
+```toml
+APP_PASSWORD = "choose-a-long-unique-password"
+```
+
+Do not commit this password to GitHub or share it. The app uses a password gate, but this is a lightweight single-user safeguard, not enterprise authentication or multi-user account security.
+
+Deploy the Dockerfile or docker-compose stack to a reputable cloud VM/container host. Persist `/app/data` so the SQLite ledger survives restarts. Streamlit Community Cloud should be treated as a demo/test host for this SQLite setup; its local filesystem is not a dependable permanent database. Use HTTPS and stronger authentication or a VPN before production use.
 
 ```bash
 docker compose up -d --build
