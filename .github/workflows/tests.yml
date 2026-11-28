@@ -16,4 +16,5 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements.txt pytest
+      - run: python -m compileall -q app.py sports_edge tests
       - run: python -m pytest -q
