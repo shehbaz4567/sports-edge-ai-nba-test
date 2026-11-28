@@ -163,3 +163,35 @@ def test_probability_estimate_requires_nonzero_variance():
     logs = pd.DataFrame({"player": ["A"] * 8, "stat": ["points"] * 8, "value": [20] * 8})
     with pytest.raises(ValueError, match="standard deviation"):
         estimate_prop_probability(logs, "A", "points", 20.5)
+
+
+
+def test_walk_forward_uses_only_prior_games_and_returns_metrics():
+    from sports_edge.props import walk_forward_backtest
+
+    logs = pd.DataFrame({
+        "player": ["A"] * 12,
+        "stat": ["points"] * 12,
+        "value": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+        "game_date": pd.date_range("2026-01-01", periods=12).astype(str),
+    })
+    result = walk_forward_backtest(logs, "A", "points", 15, min_train_games=8)
+    assert result["tested_games"] == 4
+    assert result["predictions"][0]["training_games"] == 8
+    assert result["predictions"][0]["actual"] == 18
+    assert 0 <= result["brier_score"] <= 1
+
+
+def test_walk_forward_requires_dates():
+    from sports_edge.props import walk_forward_backtest
+
+    with pytest.raises(ValueError, match="game_date"):
+        walk_forward_backtest(sample_logs(), "Player A", "points", 20)
+
+
+def test_walk_forward_requires_more_games_than_training_window():
+    from sports_edge.props import walk_forward_backtest
+
+    logs = sample_logs().assign(game_date=pd.date_range("2026-01-01", periods=10).astype(str))
+    with pytest.raises(ValueError, match="more than"):
+        walk_forward_backtest(logs, "Player A", "points", 20, min_train_games=10)
