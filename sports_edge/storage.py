@@ -252,6 +252,83 @@ def export_backup():
 
 
 
+def restore_backup(backup_text):
+    """Restore a version-1 JSON backup only into a completely empty database."""
+    import json
+
+    try:
+        payload = json.loads(backup_text)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("The selected file is not valid JSON.") from exc
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise ValueError("Unsupported backup format. Expected Sports Edge backup schema version 1.")
+    if payload.get("currency") != "CAD":
+        raise ValueError("The backup currency must be CAD.")
+    bets = payload.get("bets")
+    settings = payload.get("settings")
+    if not isinstance(bets, list) or not isinstance(settings, dict):
+        raise ValueError("The backup must contain a bets list and settings object.")
+
+    bet_columns = {
+        "id", "created_at", "sport", "event", "market", "odds",
+        "probability", "stake", "verified", "note", "result", "pnl", "settled_at",
+    }
+    prepared = []
+    for item in bets:
+        if not isinstance(item, dict) or not {
+            "id", "created_at", "sport", "event", "market", "odds",
+            "probability", "stake", "result",
+        }.issubset(item):
+            raise ValueError("A backup bet is missing required fields.")
+        if set(item) - bet_columns:
+            raise ValueError("A backup bet contains unknown fields.")
+        try:
+            bet_id = int(item["id"])
+            odds = float(item["odds"])
+            probability = float(item["probability"])
+            stake = float(item["stake"])
+            pnl = float(item.get("pnl") or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("A backup bet contains invalid numeric values.") from exc
+        if bet_id < 1 or not all(math.isfinite(v) for v in (odds, probability, stake, pnl)):
+            raise ValueError("A backup bet contains invalid numeric values.")
+        if odds <= 1 or not 0 <= probability <= 1 or stake <= 0:
+            raise ValueError("A backup bet contains out-of-range odds, probability or stake.")
+        if item["result"] not in ("OPEN", "WIN", "LOSS", "PUSH"):
+            raise ValueError("A backup bet contains an unsupported result.")
+        if not isinstance(item["created_at"], str) or not item["created_at"]:
+            raise ValueError("A backup bet is missing its creation timestamp.")
+        prepared.append((
+            bet_id, item["created_at"], item.get("sport"), item.get("event"),
+            item.get("market"), odds, probability, stake,
+            int(bool(item.get("verified", 0))), item.get("note"),
+            item["result"], pnl, item.get("settled_at"),
+        ))
+    if len({row[0] for row in prepared}) != len(prepared):
+        raise ValueError("The backup contains duplicate bet IDs.")
+    if any(not isinstance(k, str) or not isinstance(v, str) for k, v in settings.items()):
+        raise ValueError("Backup setting names and values must be text.")
+
+    with conn() as c:
+        bet_count = c.execute("SELECT COUNT(*) AS count FROM bets").fetchone()["count"]
+        setting_count = c.execute("SELECT COUNT(*) AS count FROM app_settings").fetchone()["count"]
+        if bet_count or setting_count:
+            raise ValueError("Restore is allowed only into a completely empty database. No data was changed.")
+        for row in prepared:
+            c.execute(
+                "INSERT INTO bets (id, created_at, sport, event, market, odds, probability, "
+                "stake, verified, note, result, pnl, settled_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                row,
+            )
+        for key, value in settings.items():
+            c.execute(
+                "INSERT INTO app_settings (key, value) VALUES (?, ?)",
+                (key, value),
+            )
+    return {"bets": len(prepared), "settings": len(settings)}
+
+
 def _max_drawdown(rows):
     """Return the largest peak-to-trough decline in cumulative settled P/L."""
     cumulative = 0.0
