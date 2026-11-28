@@ -23,6 +23,29 @@ def init_db():
             verified INTEGER DEFAULT 0, note TEXT,
             result TEXT DEFAULT 'OPEN', pnl REAL DEFAULT 0
         )""")
+        c.execute("""CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )""")
+
+def get_setting(key, default=None):
+    """Read a small persistent app setting from the SQLite database."""
+    with conn() as c:
+        row = c.execute("SELECT value FROM app_settings WHERE key=?", (key,)).fetchone()
+    if row is None:
+        return default
+    return row["value"]
+
+
+def set_setting(key, value):
+    """Save a small persistent app setting in the SQLite database."""
+    with conn() as c:
+        c.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (str(key), str(value)),
+        )
+
 
 def add_bet(candidate, stake):
     """Record a validated paper bet; never accept malformed financial inputs."""
