@@ -64,3 +64,20 @@ def test_dataset_loader_keeps_season_for_holdout_split(monkeypatch):
     games = datasets.load_nba_history()
     assert "season" in games.columns
     assert int(games.iloc[0]["season"]) == 2024
+
+
+def test_offseason_regression_shrinks_ratings_toward_average():
+    from sports_edge.elo import regress_ratings_to_mean
+
+    adjusted = regress_ratings_to_mean({"strong": 1700, "weak": 1300}, carryover=0.75)
+    assert adjusted["strong"] == 1650
+    assert adjusted["weak"] == 1350
+    assert regress_ratings_to_mean({"average": 1500})["average"] == 1500
+
+
+def test_offseason_regression_rejects_invalid_carryover():
+    import pytest
+    from sports_edge.elo import regress_ratings_to_mean
+
+    with pytest.raises(ValueError):
+        regress_ratings_to_mean({"team": 1600}, carryover=1.2)
