@@ -37,3 +37,35 @@ def test_prop_rejects_invalid_odds():
 def test_csv_validation_requires_expected_columns():
     with pytest.raises(ValueError, match="player, stat, value"):
         validate_game_logs(pd.DataFrame({"name": ["A"], "points": [20]}))
+
+
+
+def test_recent_form_metrics_use_latest_games_when_dates_provided():
+    logs = pd.DataFrame({
+        "player": ["Player A"] * 9,
+        "stat": ["points"] * 9,
+        "value": [10, 10, 10, 10, 10, 10, 20, 20, 20],
+        "game_date": [
+            "2026-01-01", "2026-01-02", "2026-01-03",
+            "2026-01-04", "2026-01-05", "2026-01-06",
+            "2026-01-07", "2026-01-08", "2026-01-09",
+        ],
+    })
+    result = evaluate_prop(logs, "Player A", "points", 15)
+    assert result["last_5_mean"] == pytest.approx(16.0)
+    assert result["last_10_mean"] == pytest.approx(13.333333)
+    assert result["recency_weighted_mean"] > result["mean"]
+
+
+def test_game_dates_are_sorted_chronologically():
+    logs = pd.DataFrame({
+        "player": ["Player A"] * 8,
+        "stat": ["points"] * 8,
+        "value": [20, 20, 20, 20, 20, 20, 20, 40],
+        "game_date": [
+            "2026-01-08", "2026-01-07", "2026-01-06", "2026-01-05",
+            "2026-01-04", "2026-01-03", "2026-01-02", "2026-01-01",
+        ],
+    })
+    result = evaluate_prop(logs, "Player A", "points", 25)
+    assert result["last_5_mean"] == pytest.approx(20.0)
