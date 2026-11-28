@@ -285,6 +285,11 @@ with tab4:
 - Live odds can be fetched on demand when an API key is configured; this app does not continuously poll.
 - Five-minute polling requires a separate reliable scheduler and must respect provider rate limits.
 
+**Optional persistent database**
+- The app supports PostgreSQL when a private `DATABASE_URL` secret is configured; otherwise it uses local SQLite.
+- PostgreSQL setup and the safe migration warning are documented in the repository README. Existing SQLite records are not transferred automatically.
+- Do not switch databases until you have a private JSON backup and have verified the new database.
+
 **Optional data feed**
 Configure `ODDS_API_KEY` in Streamlit secrets or environment variables. The included integration is a starter adapter for The Odds API. It fetches odds where supported; it does not establish FanDuel Canada availability. Always manually verify the actual FanDuel Canada price.
 
