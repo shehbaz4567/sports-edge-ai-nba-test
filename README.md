@@ -22,7 +22,7 @@ streamlit run app.py
 Open http://localhost:8501.
 
 ## Cloud deployment
-Deploy the Dockerfile or docker-compose stack to a reputable cloud VM/container host. Persist `/app/data` so the SQLite ledger survives restarts. Put the app behind HTTPS and authentication or a VPN. Do not expose an unauthenticated dashboard to the public internet.
+Deploy the Dockerfile or docker-compose stack to a reputable cloud VM/container host. Persist `/app/data` so the SQLite ledger survives restarts. Streamlit Community Cloud should be treated as a demo/test host for this SQLite setup; its local filesystem is not a dependable permanent database. Put the app behind HTTPS and authentication or a VPN. Do not expose an unauthenticated dashboard to the public internet.
 
 ```bash
 docker compose up -d --build
@@ -32,7 +32,7 @@ docker compose up -d --build
 Install the ntfy app on your phone, subscribe to a private topic, and set `NTFY_TOPIC` as a secret/environment variable. Keep the topic private; anyone who knows a public topic name may be able to publish to it.
 
 ## Optional odds API adapter
-Set `ODDS_API_KEY` to use `sports_edge/odds_api.py`. The starter adapter currently requests generic US-region odds where available. This is not FanDuel Canada data and should only be used for independent comparison. Confirm current provider sport keys, market availability, licensing and rate limits before production use.
+Set `ODDS_API_KEY` to use `sports_edge/odds_api.py`. The dashboard lets you select the Canadian (`ca`) or US odds region where supported. Canadian-region prices are from participating bookmakers and are not guaranteed to match FanDuel Canada. Use them only for independent comparison. Confirm current provider sport keys, market availability, licensing and rate limits before production use.
 
 ## Five-minute monitoring
 This MVP includes the dashboard, ledger and data adapter, but does not yet run a continuous five-minute active-event scheduler. That should be added only after selecting a licensed odds/statistics provider and confirming its rate limits, supported leagues, Canadian market coverage and notification requirements. A scheduler should poll only during scheduled event windows, back off on rate-limit responses, and alert only on newly qualifying or materially changed candidates.
