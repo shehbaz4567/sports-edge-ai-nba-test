@@ -137,3 +137,29 @@ def test_opponent_adjustment_requires_opponent_column():
 
     with pytest.raises(ValueError, match="opponent column"):
         opponent_adjusted_projection(sample_logs(), "Player A", "points", 20, "BOS")
+
+
+
+def test_probability_estimate_sums_over_and_under_conditional_on_no_push():
+    from sports_edge.props import estimate_prop_probability
+
+    result = estimate_prop_probability(sample_logs(), "Player A", "points", 22.5)
+    assert result["over_probability"] + result["under_probability"] == pytest.approx(1.0)
+    assert 0 < result["over_probability"] < 1
+    assert result["push_probability"] == 0
+
+
+def test_integer_line_probability_reports_push_mass():
+    from sports_edge.props import estimate_prop_probability
+
+    result = estimate_prop_probability(sample_logs(), "Player A", "points", 22)
+    assert result["push_probability"] > 0
+    assert result["over_probability"] + result["under_probability"] == pytest.approx(1.0)
+
+
+def test_probability_estimate_requires_nonzero_variance():
+    from sports_edge.props import estimate_prop_probability
+
+    logs = pd.DataFrame({"player": ["A"] * 8, "stat": ["points"] * 8, "value": [20] * 8})
+    with pytest.raises(ValueError, match="standard deviation"):
+        estimate_prop_probability(logs, "A", "points", 20.5)
