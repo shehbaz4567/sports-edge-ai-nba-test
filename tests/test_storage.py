@@ -110,3 +110,37 @@ def test_daily_and_overall_loss_stops_trigger_at_configured_thresholds(tmp_path,
     overall = storage.risk_status(100.0, 10.0, 10.0, 2.0)
     assert overall["halted"] is True
     assert overall["reason"] == "overall drawdown stop reached"
+
+
+def test_add_bet_rejects_invalid_financial_inputs(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "invalid-bet.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Team A vs Team B",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.5,
+    }
+    for bad_stake in (0, -1, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            storage.add_bet(candidate, bad_stake)
+
+    bad_odds = {**candidate, "odds": float("nan")}
+    with pytest.raises(ValueError):
+        storage.add_bet(bad_odds, 1.0)
+    bad_probability = {**candidate, "probability": 1.0}
+    with pytest.raises(ValueError):
+        storage.add_bet(bad_probability, 1.0)
+
+
+def test_add_bet_rejects_missing_event_details(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "missing-details.db")
+    storage.init_db()
+    with pytest.raises(ValueError):
+        storage.add_bet({"sport": "NBA Basketball", "event": "", "market": "Moneyline",
+                         "odds": 2.0, "probability": 0.5}, 1.0)
