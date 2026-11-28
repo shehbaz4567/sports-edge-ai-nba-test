@@ -66,3 +66,26 @@ def test_paper_stake_blocks_zero_and_non_finite_values():
 
 def test_paper_stake_rejects_infinite_limits():
     assert "finite numbers" in paper_stake_error(1.0, float("inf"), 5.0, 5.0)
+
+
+@pytest.mark.parametrize(
+    ("odds", "probability", "min_edge"),
+    [
+        (float("nan"), 0.5, 0.03),
+        (2.0, float("inf"), 0.03),
+        (2.0, 0.5, float("nan")),
+        (2.0, 0.5, -0.01),
+    ],
+)
+def test_evaluate_candidate_rejects_non_finite_or_negative_thresholds(odds, probability, min_edge):
+    with pytest.raises(ValueError):
+        evaluate_candidate(odds, probability, min_edge)
+
+
+@pytest.mark.parametrize(
+    ("odds", "probability"),
+    [(float("nan"), 0.5), (2.0, float("inf")), (1.0, 0.5), (2.0, 1.0)],
+)
+def test_kelly_fraction_rejects_invalid_inputs(odds, probability):
+    with pytest.raises(ValueError):
+        kelly_fraction(odds, probability)
