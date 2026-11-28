@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import pandas as pd
 
 DB = Path("data/sports_edge.db")
@@ -56,18 +57,27 @@ def bankroll_summary(starting_bankroll):
 
 
 def risk_status(starting_bankroll, daily_cap, daily_stop, drawdown_limit):
-    today = datetime.now(timezone.utc).date().isoformat()
+    # Daily limits follow the user's Alberta calendar day, not the cloud server's UTC day.
+    local_today = datetime.now(ZoneInfo("America/Edmonton")).date()
     with conn() as c:
-        row = c.execute("""
-            SELECT
-              COALESCE(SUM(CASE WHEN substr(created_at,1,10)=? THEN stake ELSE 0 END),0) AS today_exposure,
-              COALESCE(SUM(CASE WHEN substr(created_at,1,10)=? AND result!='OPEN' THEN pnl ELSE 0 END),0) AS today_pnl,
-              COALESCE(SUM(CASE WHEN result!='OPEN' THEN pnl ELSE 0 END),0) AS total_pnl
-            FROM bets
-        """, (today, today)).fetchone()
-    exposure = float(row["today_exposure"])
-    today_pnl = float(row["today_pnl"])
-    total_pnl = float(row["total_pnl"])
+        rows = c.execute(
+            "SELECT created_at, stake, result, pnl FROM bets"
+        ).fetchall()
+
+    exposure = 0.0
+    today_pnl = 0.0
+    total_pnl = 0.0
+    for row in rows:
+        result = str(row["result"])
+        pnl = float(row["pnl"] or 0.0)
+        if result != "OPEN":
+            total_pnl += pnl
+        created = datetime.fromisoformat(row["created_at"])
+        if created.astimezone(ZoneInfo("America/Edmonton")).date() == local_today:
+            exposure += float(row["stake"] or 0.0)
+            if result != "OPEN":
+                today_pnl += pnl
+
     halted, reason = False, ""
     if exposure >= daily_cap:
         halted, reason = True, "daily exposure cap reached"
