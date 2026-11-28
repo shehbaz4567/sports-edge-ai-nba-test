@@ -1,0 +1,81 @@
+import sqlite3
+from pathlib import Path
+from datetime import datetime, timezone
+import pandas as pd
+
+DB = Path("data/sports_edge.db")
+DB.parent.mkdir(parents=True, exist_ok=True)
+
+def conn():
+    c = sqlite3.connect(DB)
+    c.row_factory = sqlite3.Row
+    return c
+
+def init_db():
+    with conn() as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS bets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            sport TEXT, event TEXT, market TEXT,
+            odds REAL, probability REAL, stake REAL,
+            verified INTEGER DEFAULT 0, note TEXT,
+            result TEXT DEFAULT 'OPEN', pnl REAL DEFAULT 0
+        )""")
+
+def add_bet(candidate, stake):
+    with conn() as c:
+        c.execute("""INSERT INTO bets
+        (created_at,sport,event,market,odds,probability,stake,verified,note)
+        VALUES (?,?,?,?,?,?,?,?,?)""",
+        (datetime.now(timezone.utc).isoformat(), candidate["sport"], candidate["event"],
+         candidate["market"], float(candidate["odds"]), float(candidate["probability"]),
+         float(stake), int(candidate.get("verified", False)), candidate.get("note","")))
+
+def load_bets():
+    with conn() as c:
+        return pd.read_sql_query("SELECT * FROM bets ORDER BY id DESC", c)
+
+def update_result(bet_id, result):
+    with conn() as c:
+        row = c.execute("SELECT odds,stake FROM bets WHERE id=?", (bet_id,)).fetchone()
+        if not row:
+            return
+        pnl = row["stake"]*(row["odds"]-1) if result == "WIN" else (-row["stake"] if result == "LOSS" else 0)
+        c.execute("UPDATE bets SET result=?,pnl=? WHERE id=?", (result,pnl,bet_id))
+
+def bankroll_summary(starting_bankroll):
+    with conn() as c:
+        row = c.execute("""SELECT
+            COALESCE(SUM(CASE WHEN result!='OPEN' THEN pnl ELSE 0 END),0) pnl,
+            COALESCE(SUM(CASE WHEN result='OPEN' THEN stake ELSE 0 END),0) open_stakes,
+            SUM(CASE WHEN result!='OPEN' THEN 1 ELSE 0 END) settled
+            FROM bets""").fetchone()
+    pnl = float(row["pnl"])
+    return {"bankroll": starting_bankroll+pnl, "pnl": pnl,
+            "open_stakes": float(row["open_stakes"]), "settled": int(row["settled"] or 0)}
+
+
+def risk_status(starting_bankroll, daily_cap, daily_stop, drawdown_limit):
+    today = datetime.now(timezone.utc).date().isoformat()
+    with conn() as c:
+        row = c.execute("""
+            SELECT
+              COALESCE(SUM(CASE WHEN substr(created_at,1,10)=? THEN stake ELSE 0 END),0) AS today_exposure,
+              COALESCE(SUM(CASE WHEN substr(created_at,1,10)=? AND result!='OPEN' THEN pnl ELSE 0 END),0) AS today_pnl,
+              COALESCE(SUM(CASE WHEN result!='OPEN' THEN pnl ELSE 0 END),0) AS total_pnl
+            FROM bets
+        """, (today, today)).fetchone()
+    exposure = float(row["today_exposure"])
+    today_pnl = float(row["today_pnl"])
+    total_pnl = float(row["total_pnl"])
+    halted, reason = False, ""
+    if exposure >= daily_cap:
+        halted, reason = True, "daily exposure cap reached"
+    elif today_pnl <= -abs(daily_stop):
+        halted, reason = True, "daily loss stop reached"
+    elif total_pnl <= -abs(drawdown_limit):
+        halted, reason = True, "overall drawdown stop reached"
+    elif starting_bankroll + total_pnl <= 0:
+        halted, reason = True, "simulated bankroll depleted"
+    return {"today_exposure": exposure, "today_pnl": today_pnl,
+            "total_pnl": total_pnl, "halted": halted, "reason": reason}
