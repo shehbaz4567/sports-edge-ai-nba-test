@@ -3,7 +3,7 @@ import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
-from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
@@ -94,6 +94,12 @@ c1.metric("Paper bankroll", f"${summary['bankroll']:.2f}")
 c2.metric("Settled P/L", f"${summary['pnl']:+.2f}")
 c3.metric("Open exposure", f"${summary['open_stakes']:.2f}")
 c4.metric("Settled bets", str(summary["settled"]))
+performance = performance_summary()
+p1, p2, p3 = st.columns(3)
+p1.metric("Win rate (decided bets)", "—" if performance["win_rate"] is None else f"{performance['win_rate'] * 100:.1f}%")
+p2.metric("Paper ROI", "—" if performance["roi"] is None else f"{performance['roi'] * 100:+.1f}%")
+p3.metric("W / L / Push", f"{performance['wins']} / {performance['losses']} / {performance['pushes']}")
+st.caption("Performance uses settled paper bets only. Win rate excludes pushes; ROI is net settled profit/loss divided by settled stakes. Historical paper results do not predict future performance.")
 if risk["halted"]:
     st.error("PAPER-TRADING STOP ACTIVE: " + risk["reason"] + ". New paper bets are blocked.")
 else:
