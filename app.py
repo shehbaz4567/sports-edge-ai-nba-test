@@ -8,6 +8,7 @@ from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.datasets import load_nba_history, nba_team_code
+from sports_edge.props import validate_game_logs, evaluate_prop, project_prop, opponent_adjusted_projection, estimate_prop_probability, walk_forward_backtest
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -129,7 +130,7 @@ if risk["halted"]:
 else:
     st.caption("Today exposure: $" + format(risk["today_exposure"], ".2f") + " | Today settled P/L: $" + format(risk["today_pnl"], "+.2f"))
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Opportunity scanner", "Paper bet entry", "Bet history", "System & deployment", "Live odds", "NBA Elo lab"])
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["Opportunity scanner", "Paper bet entry", "Bet history", "System & deployment", "Live odds", "NBA Elo lab", "Player props lab"])
 
 with tab1:
     st.subheader("Evaluate a potential opportunity")
@@ -486,3 +487,149 @@ with tab6:
             st.metric(f"{home_pick} estimated win probability", f"{estimate['home_win_probability']*100:.1f}%")
             st.write(f"{away_pick}: {estimate['away_win_probability']*100:.1f}%")
             st.caption("Baseline only. It does not yet include injuries, rest, lineups, player statistics or market calibration. Do not treat it as a betting recommendation.")
+
+
+with tab7:
+    st.subheader("Player props research")
+    st.warning(
+        "This first version uses game logs you upload and sportsbook prices you enter manually. "
+        "It does not scrape FanDuel or bet365, and historical hit rates are not calibrated forecasts."
+    )
+    st.markdown(
+        "Upload a CSV with three columns: **player**, **stat**, and **value**. "
+        "Each row should represent one player's result in one completed game. "
+        "You can export or prepare these logs from a source you are permitted to use."
+    )
+    uploaded_logs = st.file_uploader(
+        "Player game logs CSV", type=["csv"], key="player_prop_logs"
+    )
+    if uploaded_logs is not None:
+        try:
+            prop_logs = validate_game_logs(pd.read_csv(uploaded_logs))
+            players = sorted(prop_logs["player"].unique().tolist())
+            selected_player = st.selectbox("Player", players, key="prop_player")
+            player_stats = sorted(
+                prop_logs.loc[prop_logs["player"] == selected_player, "stat"].unique().tolist()
+            )
+            selected_stat = st.selectbox("Statistic", player_stats, key="prop_stat")
+            x1, x2, x3 = st.columns(3)
+            prop_line = x1.number_input("Prop line", min_value=0.0, value=20.5, step=0.5)
+            fd_over = x2.number_input("FanDuel OVER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            fd_under = x3.number_input("FanDuel UNDER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            y1, y2 = st.columns(2)
+            b365_over = y1.number_input("bet365 OVER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            b365_under = y2.number_input("bet365 UNDER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            expected_minutes = None
+            if "minutes" in prop_logs.columns:
+                expected_minutes = st.number_input(
+                    "Expected minutes (optional)", min_value=1.0, value=30.0, step=0.5,
+                    help="Uses historical per-minute production scaled to this minutes estimate. Enter a realistic projection, not a guaranteed playing time."
+                )
+            selected_opponent = None
+            if "opponent" in prop_logs.columns:
+                opponents = sorted(prop_logs["opponent"].dropna().astype(str).unique().tolist())
+                if opponents:
+                    selected_opponent = st.selectbox("Opponent (optional historical split)", opponents, key="prop_opponent")
+            if st.button("Analyze player prop", type="primary", key="analyze_player_prop"):
+                result = evaluate_prop(
+                    prop_logs, selected_player, selected_stat, prop_line,
+                    over_odds=None, under_odds=None,
+                )
+                projection = project_prop(
+                    prop_logs, selected_player, selected_stat, expected_minutes=expected_minutes
+                )
+                opponent_projection = None
+                if selected_opponent:
+                    opponent_projection = opponent_adjusted_projection(
+                        prop_logs, selected_player, selected_stat,
+                        projection["projection"], selected_opponent,
+                    )
+                final_projection = (
+                    opponent_projection["projection"] if opponent_projection and opponent_projection["applied"]
+                    else projection["projection"]
+                )
+                probability = estimate_prop_probability(
+                    prop_logs, selected_player, selected_stat, prop_line,
+                    projection=final_projection,
+                )
+                st.session_state["prop_analysis"] = {
+                    "result": result, "projection": projection,
+                    "probability": probability,
+                    "opponent_projection": opponent_projection,
+                    "player": selected_player, "stat": selected_stat,
+                    "line": prop_line, "fd_over": fd_over, "fd_under": fd_under,
+                    "b365_over": b365_over, "b365_under": b365_under,
+                }
+            analysis = st.session_state.get("prop_analysis")
+            if analysis and analysis["player"] == selected_player and analysis["stat"] == selected_stat:
+                result = analysis["result"]
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Games in sample", result["games"])
+                m2.metric("Season average", f'{result["mean"]:.1f}')
+                m3.metric("Last 5 average", f'{result["last_5_mean"]:.1f}', f'{result["recent_vs_season"]:+.1f} vs season')
+                m4.metric("Recency-weighted average", f'{result["recency_weighted_mean"]:.1f}')
+                st.caption(f'Median: {result["median"]:.1f} | Last 10 average: {result["last_10_mean"]:.1f} | Pushes: {result["push_count"]}')
+                projection = analysis["projection"]
+                st.metric("Exploratory player projection", f'{projection["projection"]:.1f}')
+                st.caption(projection["method"] + ". " + projection["warning"])
+                probability = analysis["probability"]
+                p1, p2, p3 = st.columns(3)
+                p1.metric("Estimated OVER probability", f'{probability["over_probability"]:.1%}')
+                p2.metric("Estimated UNDER probability", f'{probability["under_probability"]:.1%}')
+                p3.metric("Estimated push probability", f'{probability["push_probability"]:.1%}')
+                st.caption(probability["method"] + " " + probability["warning"])
+                if analysis.get("opponent_projection"):
+                    matchup = analysis["opponent_projection"]
+                    st.metric("Opponent-adjusted exploratory projection", f'{matchup["projection"]:.1f}', f'{matchup["adjustment"]:+.1f} matchup adjustment')
+                    st.caption(matchup["note"])
+                st.markdown("**Historical results against this line**")
+                over_pct = "—" if result["over_rate"] is None else f'{result["over_rate"]:.1%}'
+                under_pct = "—" if result["under_rate"] is None else f'{result["under_rate"]:.1%}'
+                st.write(f'OVER {analysis["line"]}: {result["over_count"]}/{result["games"]} games; decided-game rate {over_pct}')
+                st.write(f'UNDER {analysis["line"]}: {result["under_count"]}/{result["games"]} games; decided-game rate {under_pct}')
+                odds_rows = []
+                for book, over_key, under_key in [
+                    ("FanDuel Canada", "fd_over", "fd_under"),
+                    ("bet365 Canada", "b365_over", "b365_under"),
+                ]:
+                    for side, key, rate in [
+                        ("Over", over_key, result["over_rate"]),
+                        ("Under", under_key, result["under_rate"]),
+                    ]:
+                        price = analysis[key]
+                        model_probability = probability["over_probability"] if side == "Over" else probability["under_probability"]
+                        ev = None if model_probability is None else model_probability * price - 1
+                        odds_rows.append({
+                            "Sportsbook": book, "Selection": side, "Odds": f"{price:.2f}",
+                            "Break-even": f"{1/price:.1%}",
+                            "Historical hit rate": "—" if rate is None else f"{rate:.1%}",
+                            "Model-estimated EV (experimental)": "—" if ev is None else f"{ev:+.1%}",
+                        })
+                st.dataframe(pd.DataFrame(odds_rows), use_container_width=True, hide_index=True)
+                if "game_date" in prop_logs.columns:
+                    if st.button("Run chronological walk-forward backtest", key="run_prop_backtest"):
+                        try:
+                            backtest = walk_forward_backtest(
+                                prop_logs, selected_player, selected_stat, analysis["line"]
+                            )
+                            st.session_state["prop_backtest"] = backtest
+                        except ValueError as exc:
+                            st.warning(str(exc))
+                    backtest = st.session_state.get("prop_backtest")
+                    if backtest:
+                        st.markdown("**Historical walk-forward diagnostic**")
+                        b1, b2, b3 = st.columns(3)
+                        b1.metric("Tested games", backtest["tested_games"])
+                        b2.metric("Brier score", f'{backtest["brier_score"]:.3f}')
+                        b3.metric("Directional accuracy", f'{backtest["accuracy"]:.1%}')
+                        st.caption(backtest["warning"])
+                        st.dataframe(pd.DataFrame(backtest["predictions"]), use_container_width=True, hide_index=True)
+                st.caption(result["warning"])
+                st.caption(
+                    "Enter the exact line and prices currently displayed in your own Alberta-eligible sportsbook apps. "
+                    "Model-estimated EV uses an uncalibrated normal approximation and is not evidence of a real betting edge. The comparison identifies the better displayed price only; it does not verify availability."
+                )
+        except Exception as exc:
+            st.error(f"Could not analyze this CSV: {exc}")
+    else:
+        st.info("No player game logs uploaded yet. The analyzer will remain inactive until you provide a CSV.")
