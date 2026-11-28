@@ -310,3 +310,34 @@ def test_max_drawdown_tracks_peak_to_trough_settled_pnl(tmp_path, monkeypatch):
     assert summary["max_drawdown"] == 3.0
     by_sport = storage.performance_by_sport()
     assert by_sport[0]["Max drawdown (CAD)"] == 3.0
+
+
+def test_brier_score_measures_probability_error_for_settled_binary_bets(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "brier-test.db")
+    storage.init_db()
+    win = {"sport": "NBA", "event": "A vs B", "market": "Moneyline", "odds": 2.0, "probability": 0.8}
+    loss = {"sport": "NBA", "event": "C vs D", "market": "Moneyline", "odds": 2.0, "probability": 0.3}
+    push = {"sport": "NBA", "event": "E vs F", "market": "Moneyline", "odds": 2.0, "probability": 0.99}
+    storage.add_bet(win, 1.0)
+    win_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(loss, 1.0)
+    loss_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(push, 1.0)
+    push_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet({**win, "event": "Open"}, 1.0)
+
+    assert storage.update_result(win_id, "WIN")
+    assert storage.update_result(loss_id, "LOSS")
+    assert storage.update_result(push_id, "PUSH")
+
+    summary = storage.performance_summary()
+    assert summary["brier_score"] == pytest.approx((0.2**2 + 0.3**2) / 2)
+    by_sport = storage.performance_by_sport()
+    assert by_sport[0]["Brier score"] == pytest.approx(0.065)
+
+
+def test_brier_score_is_none_without_decided_binary_bets(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "empty-brier-test.db")
+    storage.init_db()
+    assert storage.performance_summary()["brier_score"] is None
+    assert storage.performance_by_sport() == []
