@@ -57,3 +57,11 @@ def test_settlement_rejects_unknown_result(tmp_path, monkeypatch):
     storage.init_db()
     with pytest.raises(ValueError):
         storage.update_result(999, "MAYBE")
+
+
+def test_zero_loss_and_drawdown_stops_disable_those_limits(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "disabled-stops.db")
+    storage.init_db()
+    status = storage.risk_status(100.0, 3.0, 0.0, 0.0)
+    assert status["halted"] is False
+    assert status["reason"] == ""
