@@ -107,6 +107,7 @@ if sport_performance:
     sport_frame["Win rate"] = sport_frame["Win rate"].map(lambda value: "—" if pd.isna(value) else f"{value:.1%}")
     sport_frame["ROI"] = sport_frame["ROI"].map(lambda value: "—" if pd.isna(value) else f"{value:+.1%}")
     st.dataframe(sport_frame, use_container_width=True, hide_index=True)
+    st.caption("Decided-bet counts show the sample size behind each win rate. Small samples are highly uncertain; compare results over a larger number of settled bets before drawing conclusions.")
 
 if risk["halted"]:
     st.error("PAPER-TRADING STOP ACTIVE: " + risk["reason"] + ". New paper bets are blocked.")
