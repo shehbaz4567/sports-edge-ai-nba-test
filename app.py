@@ -244,7 +244,7 @@ with tab6:
         m3.metric("Brier score", f"{report['brier_score']:.4f}")
         st.caption(f"Log loss: {report['log_loss']:.4f}. Lower Brier score and log loss are better. This is a chronological historical backtest, not proof of future profitability.")
         st.subheader("Team ratings after experimental offseason regression")
-        ratings_df = pd.DataFrame([{"Team": team, "Elo rating": rating} for team, rating in report["final_ratings"].items()])
+        ratings_df = pd.DataFrame([{"Team": team, "Elo rating": rating} for team, rating in saved_ratings.items()])
         st.dataframe(ratings_df, use_container_width=True, hide_index=True)
         st.subheader("Most recent pre-game predictions")
         st.dataframe(report["predictions"].tail(20), use_container_width=True, hide_index=True)
