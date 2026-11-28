@@ -224,3 +224,34 @@ def test_settlement_records_timestamp_and_existing_database_migrates(tmp_path, m
     settled = storage.load_bets().iloc[0]
     assert settled["settled_at"]
     assert settled["result"] == "WIN"
+
+
+def test_performance_summary_excludes_open_bets_and_pushes_from_win_rate(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "performance-test.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Team A vs Team B",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.55,
+    }
+    storage.add_bet(candidate, 2.0)
+    win_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(candidate, 3.0)
+    push_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(candidate, 4.0)  # remains open and is excluded
+    open_id = int(storage.load_bets().iloc[0]["id"])
+
+    assert storage.update_result(win_id, "WIN") is True
+    assert storage.update_result(push_id, "PUSH") is True
+
+    summary = storage.performance_summary()
+    assert summary["wins"] == 1
+    assert summary["losses"] == 0
+    assert summary["pushes"] == 1
+    assert summary["decisive"] == 1
+    assert summary["win_rate"] == 1.0
+    assert summary["settled_stakes"] == 5.0
+    assert summary["net_pnl"] == 2.0
+    assert summary["roi"] == 0.4
