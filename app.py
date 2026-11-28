@@ -534,9 +534,10 @@ with tab7:
                 result = analysis["result"]
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("Games in sample", result["games"])
-                m2.metric("Average", f'{result["mean"]:.1f}')
-                m3.metric("Median", f'{result["median"]:.1f}')
-                m4.metric("Pushes", str(result["push_count"]))
+                m2.metric("Season average", f'{result["mean"]:.1f}')
+                m3.metric("Last 5 average", f'{result["last_5_mean"]:.1f}', f'{result["recent_vs_season"]:+.1f} vs season')
+                m4.metric("Recency-weighted average", f'{result["recency_weighted_mean"]:.1f}')
+                st.caption(f'Median: {result["median"]:.1f} | Last 10 average: {result["last_10_mean"]:.1f} | Pushes: {result["push_count"]}')
                 st.markdown("**Historical results against this line**")
                 over_pct = "—" if result["over_rate"] is None else f'{result["over_rate"]:.1%}'
                 under_pct = "—" if result["under_rate"] is None else f'{result["under_rate"]:.1%}'
