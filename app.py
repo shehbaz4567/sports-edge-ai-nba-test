@@ -8,6 +8,7 @@ from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.datasets import load_nba_history, nba_team_code
+from sports_edge.props import validate_game_logs, evaluate_prop
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -129,7 +130,7 @@ if risk["halted"]:
 else:
     st.caption("Today exposure: $" + format(risk["today_exposure"], ".2f") + " | Today settled P/L: $" + format(risk["today_pnl"], "+.2f"))
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Opportunity scanner", "Paper bet entry", "Bet history", "System & deployment", "Live odds", "NBA Elo lab"])
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["Opportunity scanner", "Paper bet entry", "Bet history", "System & deployment", "Live odds", "NBA Elo lab", "Player props lab"])
 
 with tab1:
     st.subheader("Evaluate a potential opportunity")
@@ -486,3 +487,85 @@ with tab6:
             st.metric(f"{home_pick} estimated win probability", f"{estimate['home_win_probability']*100:.1f}%")
             st.write(f"{away_pick}: {estimate['away_win_probability']*100:.1f}%")
             st.caption("Baseline only. It does not yet include injuries, rest, lineups, player statistics or market calibration. Do not treat it as a betting recommendation.")
+
+
+with tab7:
+    st.subheader("Player props research")
+    st.warning(
+        "This first version uses game logs you upload and sportsbook prices you enter manually. "
+        "It does not scrape FanDuel or bet365, and historical hit rates are not calibrated forecasts."
+    )
+    st.markdown(
+        "Upload a CSV with three columns: **player**, **stat**, and **value**. "
+        "Each row should represent one player's result in one completed game. "
+        "You can export or prepare these logs from a source you are permitted to use."
+    )
+    uploaded_logs = st.file_uploader(
+        "Player game logs CSV", type=["csv"], key="player_prop_logs"
+    )
+    if uploaded_logs is not None:
+        try:
+            prop_logs = validate_game_logs(pd.read_csv(uploaded_logs))
+            players = sorted(prop_logs["player"].unique().tolist())
+            selected_player = st.selectbox("Player", players, key="prop_player")
+            player_stats = sorted(
+                prop_logs.loc[prop_logs["player"] == selected_player, "stat"].unique().tolist()
+            )
+            selected_stat = st.selectbox("Statistic", player_stats, key="prop_stat")
+            x1, x2, x3 = st.columns(3)
+            prop_line = x1.number_input("Prop line", min_value=0.0, value=20.5, step=0.5)
+            fd_over = x2.number_input("FanDuel OVER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            fd_under = x3.number_input("FanDuel UNDER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            y1, y2 = st.columns(2)
+            b365_over = y1.number_input("bet365 OVER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            b365_under = y2.number_input("bet365 UNDER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            if st.button("Analyze player prop", type="primary", key="analyze_player_prop"):
+                result = evaluate_prop(
+                    prop_logs, selected_player, selected_stat, prop_line,
+                    over_odds=None, under_odds=None,
+                )
+                st.session_state["prop_analysis"] = {
+                    "result": result, "player": selected_player, "stat": selected_stat,
+                    "line": prop_line, "fd_over": fd_over, "fd_under": fd_under,
+                    "b365_over": b365_over, "b365_under": b365_under,
+                }
+            analysis = st.session_state.get("prop_analysis")
+            if analysis and analysis["player"] == selected_player and analysis["stat"] == selected_stat:
+                result = analysis["result"]
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Games in sample", result["games"])
+                m2.metric("Average", f'{result["mean"]:.1f}')
+                m3.metric("Median", f'{result["median"]:.1f}')
+                m4.metric("Pushes", str(result["push_count"]))
+                st.markdown("**Historical results against this line**")
+                over_pct = "—" if result["over_rate"] is None else f'{result["over_rate"]:.1%}'
+                under_pct = "—" if result["under_rate"] is None else f'{result["under_rate"]:.1%}'
+                st.write(f'OVER {analysis["line"]}: {result["over_count"]}/{result["games"]} games; decided-game rate {over_pct}')
+                st.write(f'UNDER {analysis["line"]}: {result["under_count"]}/{result["games"]} games; decided-game rate {under_pct}')
+                odds_rows = []
+                for book, over_key, under_key in [
+                    ("FanDuel Canada", "fd_over", "fd_under"),
+                    ("bet365 Canada", "b365_over", "b365_under"),
+                ]:
+                    for side, key, rate in [
+                        ("Over", over_key, result["over_rate"]),
+                        ("Under", under_key, result["under_rate"]),
+                    ]:
+                        price = analysis[key]
+                        ev = None if rate is None else rate * price - 1
+                        odds_rows.append({
+                            "Sportsbook": book, "Selection": side, "Odds": f"{price:.2f}",
+                            "Break-even": f"{1/price:.1%}",
+                            "Historical hit rate": "—" if rate is None else f"{rate:.1%}",
+                            "Historical EV (not forecast)": "—" if ev is None else f"{ev:+.1%}",
+                        })
+                st.dataframe(pd.DataFrame(odds_rows), use_container_width=True, hide_index=True)
+                st.caption(result["warning"])
+                st.caption(
+                    "Enter the exact line and prices currently displayed in your own Alberta-eligible sportsbook apps. "
+                    "The comparison identifies the better displayed price only; it does not verify availability."
+                )
+        except Exception as exc:
+            st.error(f"Could not analyze this CSV: {exc}")
+    else:
+        st.info("No player game logs uploaded yet. The analyzer will remain inactive until you provide a CSV.")
