@@ -93,9 +93,9 @@ def risk_status(starting_bankroll, daily_cap, daily_stop, drawdown_limit):
     halted, reason = False, ""
     if exposure >= daily_cap:
         halted, reason = True, "daily exposure cap reached"
-    elif today_pnl <= -abs(daily_stop):
+    elif daily_stop > 0 and today_pnl <= -abs(daily_stop):
         halted, reason = True, "daily loss stop reached"
-    elif total_pnl <= -abs(drawdown_limit):
+    elif drawdown_limit > 0 and total_pnl <= -abs(drawdown_limit):
         halted, reason = True, "overall drawdown stop reached"
     elif starting_bankroll + total_pnl <= 0:
         halted, reason = True, "simulated bankroll depleted"
