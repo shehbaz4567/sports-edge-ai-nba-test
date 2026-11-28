@@ -101,6 +101,7 @@ p2.metric("Paper ROI", "—" if performance["roi"] is None else f"{performance['
 p3.metric("W / L / Push", f"{performance['wins']} / {performance['losses']} / {performance['pushes']}")
 p4.metric("Max historical drawdown", f"${performance['max_drawdown']:.2f}")
 p5.metric("Brier score", "—" if performance["brier_score"] is None else f"{performance['brier_score']:.3f}")
+st.caption(f"Brier score sample: {performance['calibration_bets']} settled wins/losses. Treat small samples as preliminary.")
 st.caption("Performance uses settled paper bets only. Win rate and Brier score exclude pushes and open bets; ROI is net settled profit/loss divided by settled stakes. Lower Brier scores are better (0 is perfect); small samples are unreliable. Historical paper results do not predict future performance.")
 calibration_rows = calibration_by_probability()
 if calibration_rows:
@@ -119,6 +120,7 @@ if sport_performance:
     sport_frame["ROI"] = sport_frame["ROI"].map(lambda value: "—" if pd.isna(value) else f"{value:+.1%}")
     sport_frame["Max drawdown (CAD)"] = sport_frame["Max drawdown (CAD)"].map(lambda value: f"${value:.2f}")
     sport_frame["Brier score"] = sport_frame["Brier score"].map(lambda value: "—" if pd.isna(value) else f"{value:.3f}")
+    sport_frame["Brier score"] = sport_frame.apply(lambda row: f"{row['Brier score']} (n={row['Calibration bets']})" if pd.notna(row["Brier score"]) else "—", axis=1)
     st.dataframe(sport_frame, use_container_width=True, hide_index=True)
     st.caption("Decided-bet counts show the sample size behind each win rate. Small samples are highly uncertain; compare results over a larger number of settled bets before drawing conclusions.")
 
