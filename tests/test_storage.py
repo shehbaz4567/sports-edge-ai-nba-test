@@ -275,10 +275,12 @@ def test_performance_by_sport_groups_only_settled_bets(tmp_path, monkeypatch):
 
     rows = storage.performance_by_sport()
     assert [row["Sport"] for row in rows] == ["NBA", "NHL"]
+    assert rows[0]["Decided bets"] == 2
     assert rows[0]["Wins"] == 1 and rows[0]["Losses"] == 1
     assert rows[0]["Win rate"] == 0.5
     assert rows[0]["Net P/L (CAD)"] == 0.0
     assert rows[0]["ROI"] == 0.0
+    assert rows[1]["Decided bets"] == 0
     assert rows[1]["Pushes"] == 1
     assert rows[1]["Win rate"] is None
     assert rows[1]["ROI"] == 0.0
