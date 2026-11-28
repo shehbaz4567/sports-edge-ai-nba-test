@@ -173,6 +173,80 @@ def estimate_prop_probability(
     }
 
 
+def walk_forward_backtest(
+    game_logs: pd.DataFrame,
+    player: str,
+    stat: str,
+    line: float,
+    min_train_games: int = 8,
+) -> dict:
+    """Chronological expanding-window test; each prediction uses prior games only."""
+    data = validate_game_logs(game_logs)
+    if "game_date" not in data.columns:
+        raise ValueError("Walk-forward backtesting requires a game_date column.")
+    rows = data[
+        data["player"].str.casefold().eq(player.strip().casefold())
+        & data["stat"].str.casefold().eq(stat.strip().casefold())
+    ].sort_values("game_date")
+    if len(rows) <= min_train_games:
+        raise ValueError(f"Need more than {min_train_games} dated games for walk-forward testing.")
+    line = float(line)
+    if not math.isfinite(line):
+        raise ValueError("Prop line must be finite.")
+    predictions = []
+    for index in range(min_train_games, len(rows)):
+        train = rows.iloc[:index]["value"].astype(float)
+        actual = float(rows.iloc[index]["value"])
+        std_dev = float(train.std(ddof=1))
+        if std_dev <= 0 or not math.isfinite(std_dev):
+            continue
+        mean = float(train.mean())
+
+        def cdf(x):
+            return 0.5 * (1 + math.erf((x - mean) / (std_dev * math.sqrt(2))))
+
+        if line.is_integer():
+            over_raw = 1 - cdf(line + 0.5)
+            under_raw = cdf(line - 0.5)
+        else:
+            over_raw = 1 - cdf(line)
+            under_raw = cdf(line)
+        total = over_raw + under_raw
+        if total <= 0:
+            continue
+        over_probability = over_raw / total
+        if actual == line:
+            outcome, brier = "PUSH", None
+        else:
+            outcome = "OVER" if actual > line else "UNDER"
+            observed = 1.0 if outcome == "OVER" else 0.0
+            brier = (over_probability - observed) ** 2
+        predictions.append({
+            "game_date": rows.iloc[index]["game_date"].isoformat(),
+            "actual": actual,
+            "training_games": int(index),
+            "projection": mean,
+            "over_probability": over_probability,
+            "outcome": outcome,
+            "brier": brier,
+        })
+    decided = [row for row in predictions if row["outcome"] != "PUSH"]
+    if not decided:
+        raise ValueError("No usable non-push predictions could be generated.")
+    return {
+        "predictions": predictions,
+        "tested_games": len(predictions),
+        "decided_games": len(decided),
+        "pushes": sum(row["outcome"] == "PUSH" for row in predictions),
+        "brier_score": sum(row["brier"] for row in decided) / len(decided),
+        "accuracy": sum(
+            (row["over_probability"] >= 0.5) == (row["outcome"] == "OVER")
+            for row in decided
+        ) / len(decided),
+        "warning": "Small-sample historical walk-forward diagnostic, not proof of future performance. Uses a fixed line and a normal approximation; it does not include historical sportsbook prices or closing-line value.",
+    }
+
+
 def evaluate_prop(
     game_logs: pd.DataFrame,
     player: str,
