@@ -120,7 +120,7 @@ if sport_performance:
     sport_frame["ROI"] = sport_frame["ROI"].map(lambda value: "—" if pd.isna(value) else f"{value:+.1%}")
     sport_frame["Max drawdown (CAD)"] = sport_frame["Max drawdown (CAD)"].map(lambda value: f"${value:.2f}")
     sport_frame["Brier score"] = sport_frame["Brier score"].map(lambda value: "—" if pd.isna(value) else f"{value:.3f}")
-    sport_frame["Brier score"] = sport_frame.apply(lambda row: f"{row['Brier score']} (n={row['Calibration bets']})" if pd.notna(row["Brier score"]) else "—", axis=1)
+    sport_frame["Brier score"] = sport_frame.apply(lambda row: f"{row['Brier score']} (n={row['Calibration bets']})" if row["Calibration bets"] > 0 else "—", axis=1)
     st.dataframe(sport_frame, use_container_width=True, hide_index=True)
     st.caption("Decided-bet counts show the sample size behind each win rate. Small samples are highly uncertain; compare results over a larger number of settled bets before drawing conclusions.")
 
