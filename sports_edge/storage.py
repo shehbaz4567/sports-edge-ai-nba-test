@@ -37,12 +37,24 @@ def load_bets():
         return pd.read_sql_query("SELECT * FROM bets ORDER BY id DESC", c)
 
 def update_result(bet_id, result):
+    """Settle an open paper bet once; refuse invalid or repeat settlements."""
+    if result not in {"WIN", "LOSS", "PUSH"}:
+        raise ValueError("Result must be WIN, LOSS or PUSH.")
     with conn() as c:
-        row = c.execute("SELECT odds,stake FROM bets WHERE id=?", (bet_id,)).fetchone()
+        row = c.execute(
+            "SELECT odds,stake FROM bets WHERE id=? AND result='OPEN'",
+            (bet_id,),
+        ).fetchone()
         if not row:
-            return
-        pnl = row["stake"]*(row["odds"]-1) if result == "WIN" else (-row["stake"] if result == "LOSS" else 0)
-        c.execute("UPDATE bets SET result=?,pnl=? WHERE id=?", (result,pnl,bet_id))
+            return False
+        pnl = row["stake"] * (row["odds"] - 1) if result == "WIN" else (
+            -row["stake"] if result == "LOSS" else 0.0
+        )
+        cursor = c.execute(
+            "UPDATE bets SET result=?,pnl=? WHERE id=? AND result='OPEN'",
+            (result, pnl, bet_id),
+        )
+        return cursor.rowcount == 1
 
 def bankroll_summary(starting_bankroll):
     with conn() as c:
