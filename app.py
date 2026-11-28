@@ -3,7 +3,7 @@ import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
-from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary, performance_by_sport
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary, performance_by_sport, calibration_by_probability
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
@@ -102,6 +102,15 @@ p3.metric("W / L / Push", f"{performance['wins']} / {performance['losses']} / {p
 p4.metric("Max historical drawdown", f"${performance['max_drawdown']:.2f}")
 p5.metric("Brier score", "—" if performance["brier_score"] is None else f"{performance['brier_score']:.3f}")
 st.caption("Performance uses settled paper bets only. Win rate and Brier score exclude pushes and open bets; ROI is net settled profit/loss divided by settled stakes. Lower Brier scores are better (0 is perfect); small samples are unreliable. Historical paper results do not predict future performance.")
+calibration_rows = calibration_by_probability()
+if calibration_rows:
+    st.markdown("**Probability calibration by band**")
+    calibration_frame = pd.DataFrame(calibration_rows)
+    calibration_frame["Average predicted win rate"] = calibration_frame["Average predicted win rate"].map(lambda value: f"{value:.1%}")
+    calibration_frame["Observed win rate"] = calibration_frame["Observed win rate"].map(lambda value: f"{value:.1%}")
+    st.dataframe(calibration_frame, use_container_width=True, hide_index=True)
+    st.caption("Compares the average probability entered with the actual win rate in each band. Bands with few bets are noisy; this is descriptive, not proof that probabilities are calibrated.")
+
 sport_performance = performance_by_sport()
 if sport_performance:
     st.markdown("**Performance by sport**")
