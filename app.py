@@ -51,17 +51,41 @@ try:
 except (TypeError, ValueError):
     bankroll_default = 100.0
 
+def saved_number(key, default, minimum=0.0):
+    try:
+        return max(minimum, float(get_setting(key, str(default))))
+    except (TypeError, ValueError):
+        return float(default)
+
 with st.sidebar:
     st.header("Bankroll controls")
-    bankroll = st.number_input("Paper bankroll (CAD)", min_value=0.0, value=bankroll_default, step=5.0)
-    set_setting("starting_bankroll", bankroll)
-    max_bet = st.number_input("Maximum stake per bet (CAD)", min_value=0.0, value=1.0, step=0.25)
-    daily_cap = st.number_input("Maximum daily exposure (CAD, 0 disables)", min_value=0.0, value=3.0, step=0.5)
-    daily_stop = st.number_input("Daily loss stop (CAD, 0 disables)", min_value=0.0, value=3.0, step=0.5)
-    drawdown_limit = st.number_input("Overall drawdown stop (CAD, 0 disables)", min_value=0.0, value=20.0, step=1.0)
-    min_edge = st.slider("Minimum estimated edge (%)", 0.0, 15.0, 3.0, 0.5)
+    has_paper_history = not load_bets().empty
+    bankroll = st.number_input(
+        "Starting paper bankroll (CAD)",
+        min_value=0.0,
+        value=saved_number("starting_bankroll", 100.0),
+        step=5.0,
+        disabled=has_paper_history,
+        help="Locked after the first paper bet so historical profit/loss is not rewritten.",
+    )
+    if has_paper_history:
+        st.caption("Starting bankroll is locked because this ledger already contains paper bets.")
+    max_bet = st.number_input("Maximum stake per bet (CAD)", min_value=0.0, value=saved_number("max_bet", 1.0), step=0.25)
+    daily_cap = st.number_input("Maximum daily exposure (CAD, 0 disables)", min_value=0.0, value=saved_number("daily_cap", 3.0), step=0.5)
+    daily_stop = st.number_input("Daily loss stop (CAD, 0 disables)", min_value=0.0, value=saved_number("daily_stop", 3.0), step=0.5)
+    drawdown_limit = st.number_input("Overall drawdown stop (CAD, 0 disables)", min_value=0.0, value=saved_number("drawdown_limit", 20.0), step=1.0)
+    min_edge = st.slider("Minimum estimated edge (%)", 0.0, 15.0, saved_number("min_edge", 3.0))
+    for key, value in {
+        "starting_bankroll": bankroll,
+        "max_bet": max_bet,
+        "daily_cap": daily_cap,
+        "daily_stop": daily_stop,
+        "drawdown_limit": drawdown_limit,
+        "min_edge": min_edge,
+    }.items():
+        set_setting(key, value)
     st.divider()
-    st.caption("Initial configuration: $100 bankroll, $1 maximum stake, $3 daily exposure and loss stop. This is a simulator, not a profit guarantee.")
+    st.caption("Settings are saved in the app database. Community Cloud storage may reset; export your ledger regularly. This is a simulator, not a profit guarantee.")
 
 summary = bankroll_summary(bankroll)
 risk = risk_status(bankroll, daily_cap, daily_stop, drawdown_limit)
