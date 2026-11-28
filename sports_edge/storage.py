@@ -326,6 +326,14 @@ def restore_backup(backup_text):
                 "INSERT INTO app_settings (key, value) VALUES (?, ?)",
                 (key, value),
             )
+        # PostgreSQL does not advance BIGSERIAL sequences when explicit IDs
+        # are inserted during restore. Move the sequence to the restored max ID
+        # so the next ordinary add_bet() cannot collide with an existing row.
+        if _database_url():
+            c.execute(
+                "SELECT setval(pg_get_serial_sequence('bets', 'id'), "
+                "COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM bets"
+            )
     return {"bets": len(prepared), "settings": len(settings)}
 
 
