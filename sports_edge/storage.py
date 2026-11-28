@@ -144,3 +144,23 @@ def risk_status(starting_bankroll, daily_cap, daily_stop, drawdown_limit):
         halted, reason = True, "simulated bankroll depleted"
     return {"today_exposure": exposure, "today_pnl": today_pnl,
             "total_pnl": total_pnl, "halted": halted, "reason": reason}
+
+
+def export_backup():
+    """Return a portable JSON backup of the paper ledger and app settings."""
+    import json
+
+    with conn() as c:
+        bets = [dict(row) for row in c.execute("SELECT * FROM bets ORDER BY id").fetchall()]
+        settings = {
+            row["key"]: row["value"]
+            for row in c.execute("SELECT key, value FROM app_settings ORDER BY key").fetchall()
+        }
+    payload = {
+        "schema_version": 1,
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "currency": "CAD",
+        "bets": bets,
+        "settings": settings,
+    }
+    return json.dumps(payload, indent=2, allow_nan=False)
