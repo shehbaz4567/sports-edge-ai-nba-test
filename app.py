@@ -5,7 +5,7 @@ from sports_edge.core import evaluate_candidate, kelly_fraction
 from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
-from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup
+from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.datasets import load_nba_history
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
@@ -218,7 +218,7 @@ with tab6:
                 history = load_nba_history()
                 report = backtest_games(history)
                 holdout = backtest_holdout(history, test_season=int(history["season"].max()))
-            st.session_state["nba_elo_ratings"] = report["final_ratings"]
+            st.session_state["nba_elo_ratings"] = regress_ratings_to_mean(report["final_ratings"], carryover=0.75)
             st.session_state["nba_elo_teams"] = list(report["final_ratings"].keys())
             st.session_state["nba_elo_report"] = report
             st.session_state["nba_elo_holdout"] = holdout
@@ -243,7 +243,7 @@ with tab6:
         m2.metric("Win accuracy", "N/A" if report["accuracy"] is None else f"{report['accuracy']*100:.1f}%")
         m3.metric("Brier score", f"{report['brier_score']:.4f}")
         st.caption(f"Log loss: {report['log_loss']:.4f}. Lower Brier score and log loss are better. This is a chronological historical backtest, not proof of future profitability.")
-        st.subheader("Team ratings learned from the full history")
+        st.subheader("Team ratings after experimental offseason regression")
         ratings_df = pd.DataFrame([{"Team": team, "Elo rating": rating} for team, rating in report["final_ratings"].items()])
         st.dataframe(ratings_df, use_container_width=True, hide_index=True)
         st.subheader("Most recent pre-game predictions")
@@ -252,8 +252,8 @@ with tab6:
     saved_ratings = st.session_state.get("nba_elo_ratings", {})
     saved_teams = st.session_state.get("nba_elo_teams", [])
     if saved_teams:
-        st.subheader("Compare learned ratings with available NBA odds")
-        st.caption("This is a model-versus-market comparison, not a betting recommendation. Historical Elo ratings end in April 2026 and are not current-season ratings.")
+        st.subheader("Compare offseason-adjusted Elo with available NBA odds")
+        st.caption("This is a model-versus-market comparison, not a betting recommendation. Ratings start from the last historical season (ending April 2026) and are regressed 25% toward league average as an experimental offseason adjustment. They are not trained on 2026–27 results.")
         try:
             comparison_key = st.secrets.get("ODDS_API_KEY", "")
         except Exception:
@@ -322,7 +322,7 @@ with tab6:
             if unmatched:
                 st.caption("Events not matched to historical team codes: " + "; ".join(unmatched[:8]))
 
-        st.subheader("Try a matchup using the learned ratings")
+        st.subheader("Try a matchup using offseason-adjusted ratings")
         p1, p2 = st.columns(2)
         home_pick = p1.selectbox("Home team", saved_teams, key="nba_elo_home")
         away_options = [team for team in saved_teams if team != home_pick]
