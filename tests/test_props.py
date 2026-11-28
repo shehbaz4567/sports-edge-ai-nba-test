@@ -99,3 +99,41 @@ def test_projection_rejects_nonpositive_expected_minutes():
     logs = sample_logs().assign(minutes=[30] * 10)
     with pytest.raises(ValueError, match="positive finite"):
         project_prop(logs, "Player A", "points", expected_minutes=0)
+
+
+
+def test_opponent_adjustment_is_shrunk_toward_overall_average():
+    from sports_edge.props import opponent_adjusted_projection
+
+    logs = pd.DataFrame({
+        "player": ["Player A"] * 12,
+        "stat": ["points"] * 12,
+        "value": [20] * 9 + [30] * 3,
+        "opponent": ["OTHER"] * 9 + ["BOS"] * 3,
+    })
+    result = opponent_adjusted_projection(logs, "Player A", "points", 20, "BOS")
+    assert result["applied"] is True
+    assert result["projection"] > 20
+    assert result["projection"] < 30
+    assert result["opponent_games"] == 3
+
+
+def test_opponent_adjustment_does_not_apply_with_too_few_games():
+    from sports_edge.props import opponent_adjusted_projection
+
+    logs = pd.DataFrame({
+        "player": ["Player A"] * 9,
+        "stat": ["points"] * 9,
+        "value": [20] * 8 + [30],
+        "opponent": ["OTHER"] * 8 + ["BOS"],
+    })
+    result = opponent_adjusted_projection(logs, "Player A", "points", 20, "BOS")
+    assert result["applied"] is False
+    assert result["projection"] == 20
+
+
+def test_opponent_adjustment_requires_opponent_column():
+    from sports_edge.props import opponent_adjusted_projection
+
+    with pytest.raises(ValueError, match="opponent column"):
+        opponent_adjusted_projection(sample_logs(), "Player A", "points", 20, "BOS")
