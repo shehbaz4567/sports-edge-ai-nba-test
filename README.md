@@ -28,7 +28,7 @@ The Streamlit app requires an `APP_PASSWORD` secret before it will show the dash
 APP_PASSWORD = "choose-a-long-unique-password"
 ```
 
-Do not commit this password to GitHub or share it. The app uses a password gate, but this is a lightweight single-user safeguard, not enterprise authentication or multi-user account security.
+Do not commit this password to GitHub or share it. The app uses a password gate, but this is a lightweight single-user safeguard, not enterprise authentication or multi-user account security. Starting bankroll and risk-control settings are stored in the SQLite database alongside the paper ledger.
 
 Deploy the Dockerfile or docker-compose stack to a reputable cloud VM/container host. Persist `/app/data` so the SQLite ledger survives restarts. Streamlit Community Cloud should be treated as a demo/test host for this SQLite setup; its local filesystem is not a dependable permanent database. Use HTTPS and stronger authentication or a VPN before production use.
 
