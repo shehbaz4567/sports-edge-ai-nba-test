@@ -1,4 +1,5 @@
 import streamlit as st
+import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
@@ -9,6 +10,32 @@ from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, r
 from sports_edge.datasets import load_nba_history, nba_team_code
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
+
+# The test repository and its Streamlit app are public; require a private app password.
+app_password = st.secrets.get("APP_PASSWORD", "")
+if not app_password:
+    st.error("App access is locked. The owner must add APP_PASSWORD to Streamlit Secrets before using this dashboard.")
+    st.info("In Streamlit Community Cloud, open this app's Settings → Secrets and add: APP_PASSWORD = \"choose-a-long-unique-password\"")
+    st.stop()
+
+if not st.session_state.get("authenticated", False):
+    st.title("🏟️ Sports Edge AI")
+    with st.form("app_login"):
+        entered_password = st.text_input("App password", type="password")
+        login = st.form_submit_button("Unlock dashboard")
+    if login:
+        if hmac.compare_digest(entered_password, app_password):
+            st.session_state["authenticated"] = True
+            st.rerun()
+        else:
+            st.error("Incorrect password.")
+    st.stop()
+
+with st.sidebar:
+    if st.button("Lock dashboard"):
+        st.session_state["authenticated"] = False
+        st.rerun()
+
 init_db()
 
 SPORTS = ["NBA Basketball", "NHL Hockey", "NFL Football", "Soccer", "MLB Baseball", "UFC / MMA"]
