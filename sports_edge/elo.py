@@ -210,3 +210,17 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
         "predictions": predictions,
         "final_ratings": dict(sorted(ratings.items(), key=lambda item: item[1], reverse=True)),
     }
+
+
+def regress_ratings_to_mean(ratings: dict[str, float], carryover: float = 0.75) -> dict[str, float]:
+    """Apply an explicit offseason regression toward league-average Elo.
+
+    carryover=0.75 retains 75% of each team's previous-season rating deviation.
+    This is a configurable baseline assumption, not a fitted NBA parameter.
+    """
+    if not 0.0 <= carryover <= 1.0:
+        raise ValueError("carryover must be between 0 and 1.")
+    return {
+        team: DEFAULT_RATING + (float(rating) - DEFAULT_RATING) * carryover
+        for team, rating in ratings.items()
+    }
