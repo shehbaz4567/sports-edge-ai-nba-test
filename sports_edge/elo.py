@@ -1,0 +1,212 @@
+"""Transparent pre-game NBA Elo baseline and chronological backtest.
+
+Input data must contain one row per completed game with:
+date, home_team, away_team, home_score, away_score.
+Predictions are generated BEFORE each game's result is applied.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import pandas as pd
+
+DEFAULT_RATING = 1500.0
+DEFAULT_K = 20.0
+DEFAULT_HOME_ADVANTAGE = 65.0
+ELO_SCALE = 400.0
+
+
+def win_probability(home_rating: float, away_rating: float,
+                    home_advantage: float = DEFAULT_HOME_ADVANTAGE,
+                    neutral_site: bool = False) -> float:
+    """Return the estimated home-team win probability."""
+    effective_home_advantage = 0.0 if neutral_site else home_advantage
+    rating_diff = home_rating + effective_home_advantage - away_rating
+    return 1.0 / (1.0 + 10.0 ** (-rating_diff / ELO_SCALE))
+
+
+def update_ratings(home_rating: float, away_rating: float,
+                   home_score: float, away_score: float,
+                   k_factor: float = DEFAULT_K,
+                   home_advantage: float = DEFAULT_HOME_ADVANTAGE) -> tuple[float, float]:
+    """Update both Elo ratings after a completed game."""
+    if home_score == away_score:
+        actual_home = 0.5
+    else:
+        actual_home = 1.0 if home_score > away_score else 0.0
+    expected_home = win_probability(home_rating, away_rating, home_advantage)
+    change = k_factor * (actual_home - expected_home)
+    return home_rating + change, away_rating - change
+
+
+def predict_matchup(home_team: str, away_team: str,
+                    ratings: dict[str, float] | None = None,
+                    home_advantage: float = DEFAULT_HOME_ADVANTAGE,
+                    neutral_site: bool = False) -> dict[str, Any]:
+    """Predict a matchup from ratings already learned from past games only."""
+    ratings = ratings or {}
+    home_rating = float(ratings.get(home_team, DEFAULT_RATING))
+    away_rating = float(ratings.get(away_team, DEFAULT_RATING))
+    probability = win_probability(home_rating, away_rating, home_advantage, neutral_site)
+    return {
+        "home_team": home_team,
+        "away_team": away_team,
+        "home_rating": round(home_rating, 1),
+        "away_rating": round(away_rating, 1),
+        "home_win_probability": probability,
+        "away_win_probability": 1.0 - probability,
+    }
+
+
+def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
+                   home_advantage: float = DEFAULT_HOME_ADVANTAGE) -> dict[str, Any]:
+    """Run a chronological, pre-game Elo backtest on historical results.
+
+    Required columns: date, home_team, away_team, home_score, away_score.
+    Returns per-game pre-result predictions and summary metrics.
+    """
+    required = {"date", "home_team", "away_team", "home_score", "away_score"}
+    missing = required.difference(games.columns)
+    if missing:
+        raise ValueError("Missing required game columns: " + ", ".join(sorted(missing)))
+
+    data = games.copy()
+    data["date"] = pd.to_datetime(data["date"], errors="coerce", utc=True)
+    data["home_score"] = pd.to_numeric(data["home_score"], errors="coerce")
+    data["away_score"] = pd.to_numeric(data["away_score"], errors="coerce")
+    data = data.dropna(subset=["date", "home_team", "away_team", "home_score", "away_score"])
+    data = data[data["home_team"] != data["away_team"]].sort_values("date", kind="stable")
+    if data.empty:
+        raise ValueError("No valid completed games found in the supplied data.")
+
+    ratings: dict[str, float] = {}
+    rows: list[dict[str, Any]] = []
+    for game in data.itertuples(index=False):
+        home = str(game.home_team)
+        away = str(game.away_team)
+        hs, aws = float(game.home_score), float(game.away_score)
+        neutral = bool(getattr(game, "neutral", False))
+        prediction = predict_matchup(home, away, ratings, home_advantage, neutral)
+        p = prediction["home_win_probability"]
+        actual = 1.0 if hs > aws else (0.0 if hs < aws else 0.5)
+        rows.append({
+            "date": game.date,
+            "home_team": home,
+            "away_team": away,
+            "home_score": hs,
+            "away_score": aws,
+            "neutral": neutral,
+            "home_win_probability": p,
+            "actual_home_win": actual,
+            "predicted_home_win": int(p >= 0.5),
+            "home_rating_pre_game": prediction["home_rating"],
+            "away_rating_pre_game": prediction["away_rating"],
+        })
+        ratings[home], ratings[away] = update_ratings(
+            ratings.get(home, DEFAULT_RATING),
+            ratings.get(away, DEFAULT_RATING),
+            hs, aws, k_factor, home_advantage if not neutral else 0.0,
+        )
+
+    predictions = pd.DataFrame(rows)
+    decisive = predictions[predictions["actual_home_win"].isin([0.0, 1.0])]
+    if decisive.empty:
+        accuracy = None
+    else:
+        accuracy = float((decisive["predicted_home_win"] == decisive["actual_home_win"]).mean())
+    eps = 1e-15
+    probs = predictions["home_win_probability"].clip(eps, 1.0 - eps)
+    actuals = predictions["actual_home_win"]
+    brier = float(((probs - actuals) ** 2).mean())
+    log_loss = float((-(actuals * probs.map(math.log) +
+                        (1.0 - actuals) * (1.0 - probs).map(math.log))).mean())
+    return {
+        "games_tested": int(len(predictions)),
+        "accuracy": accuracy,
+        "brier_score": brier,
+        "log_loss": log_loss,
+        "predictions": predictions,
+        "final_ratings": dict(sorted(ratings.items(), key=lambda item: item[1], reverse=True)),
+    }
+
+
+def backtest_holdout(games: pd.DataFrame, test_season: int,
+                     k_factor: float = DEFAULT_K,
+                     home_advantage: float = DEFAULT_HOME_ADVANTAGE) -> dict[str, Any]:
+    """Train on seasons before test_season, then evaluate that season sequentially.
+
+    Ratings are initialized from earlier seasons. For each held-out game, the
+    prediction is recorded before the result updates ratings for later games.
+    """
+    required = {"season", "date", "home_team", "away_team", "home_score", "away_score"}
+    missing = required.difference(games.columns)
+    if missing:
+        raise ValueError("Missing required holdout columns: " + ", ".join(sorted(missing)))
+
+    data = games.copy()
+    data["season"] = pd.to_numeric(data["season"], errors="coerce")
+    data["date"] = pd.to_datetime(data["date"], errors="coerce", utc=True)
+    data["home_score"] = pd.to_numeric(data["home_score"], errors="coerce")
+    data["away_score"] = pd.to_numeric(data["away_score"], errors="coerce")
+    data = data.dropna(subset=["season", "date", "home_team", "away_team", "home_score", "away_score"])
+    data = data[data["home_team"] != data["away_team"]].sort_values("date", kind="stable")
+    training = data[data["season"] < test_season]
+    testing = data[data["season"] == test_season]
+    if training.empty or testing.empty:
+        raise ValueError(f"Need both earlier training seasons and season {test_season} test games.")
+
+    ratings: dict[str, float] = {}
+    for game in training.itertuples(index=False):
+        home, away = str(game.home_team), str(game.away_team)
+        hs, aws = float(game.home_score), float(game.away_score)
+        neutral = bool(getattr(game, "neutral", False))
+        rh, ra = ratings.get(home, DEFAULT_RATING), ratings.get(away, DEFAULT_RATING)
+        p = win_probability(rh, ra, home_advantage, neutral)
+        actual = 1.0 if hs > aws else 0.0
+        change = k_factor * (actual - p)
+        ratings[home] = rh + change
+        ratings[away] = ra - change
+
+    rows: list[dict[str, Any]] = []
+    for game in testing.itertuples(index=False):
+        home, away = str(game.home_team), str(game.away_team)
+        hs, aws = float(game.home_score), float(game.away_score)
+        neutral = bool(getattr(game, "neutral", False))
+        rh, ra = ratings.get(home, DEFAULT_RATING), ratings.get(away, DEFAULT_RATING)
+        p = win_probability(rh, ra, home_advantage, neutral)
+        actual = 1.0 if hs > aws else 0.0
+        rows.append({
+            "date": game.date, "home_team": home, "away_team": away,
+            "home_score": hs, "away_score": aws, "neutral": neutral,
+            "home_win_probability": p, "actual_home_win": actual,
+            "predicted_home_win": int(p >= 0.5),
+        })
+        change = k_factor * (actual - p)
+        ratings[home] = rh + change
+        ratings[away] = ra - change
+
+    predictions = pd.DataFrame(rows)
+    probs = predictions["home_win_probability"].clip(1e-15, 1.0 - 1e-15)
+    actuals = predictions["actual_home_win"]
+    baseline_probs = pd.Series(
+        [0.5 if neutral else 0.56 for neutral in predictions["neutral"]],
+        index=predictions.index,
+    )
+    return {
+        "training_games": int(len(training)),
+        "games_tested": int(len(predictions)),
+        "test_season": int(test_season),
+        "test_start": predictions["date"].min(),
+        "test_end": predictions["date"].max(),
+        "accuracy": float((predictions["predicted_home_win"] == actuals).mean()),
+        "brier_score": float(((probs - actuals) ** 2).mean()),
+        "log_loss": float((-(actuals * probs.map(math.log) +
+                            (1.0 - actuals) * (1.0 - probs).map(math.log))).mean()),
+        "baseline_accuracy": float(((baseline_probs >= 0.5).astype(int) == actuals).mean()),
+        "baseline_brier_score": float(((baseline_probs - actuals) ** 2).mean()),
+        "baseline_log_loss": float((-(actuals * baseline_probs.map(math.log) +
+                                      (1.0 - actuals) * (1.0 - baseline_probs).map(math.log))).mean()),
+        "predictions": predictions,
+        "final_ratings": dict(sorted(ratings.items(), key=lambda item: item[1], reverse=True)),
+    }
