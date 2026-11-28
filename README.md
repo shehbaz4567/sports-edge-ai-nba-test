@@ -1,4 +1,4 @@
-# Sports Edge AI — Paper-trading MVP
+# Sports Edge AI — Player Props Research MVP
 
 A multi-sport opportunity evaluation dashboard with paper-bet tracking and conservative bankroll controls. The dashboard reports settled-bet win rate, ROI and win/loss/push counts. It also reports Brier score to track probability accuracy on settled wins and losses (lower is better; 0 is perfect). A probability-band table compares average entered probabilities with observed win rates; small band counts are highly uncertain. The dashboard also displays the number of settled binary outcomes behind each Brier score so a tiny sample is not mistaken for strong evidence. It also breaks settled performance down by sport; pushes and open bets are handled separately. Bet history includes a cumulative settled P/L chart with settlement times shown in Edmonton time. The history table also displays settlement times in Edmonton time while exports preserve UTC timestamps. Sport breakdowns include decided-bet sample sizes and historical maximum drawdown. Settled paper bets are timestamped, and existing SQLite databases receive a safe additive schema update.
 
@@ -61,3 +61,12 @@ This MVP includes the dashboard, ledger and data adapter, but does not yet run a
 
 ## Risk settings
 Default configuration: $100 simulated bankroll, $1 maximum paper stake, $3 daily exposure target, $3 daily stop, and $20 drawdown stop. Set either loss-stop control to $0 to disable that particular stop. These are simulator controls, not a recommendation to gamble. The MVP enforces paper-trading per-bet limits, daily exposure cap, daily loss stop and overall drawdown stop when recording new paper bets. These controls are simulator safeguards only, not a live-money risk engine.
+
+
+## Player props research (initial version)
+
+The **Player props lab** accepts a CSV of completed player game logs with columns `player`, `stat`, and `value`. It compares manually entered decimal prices from FanDuel Canada and bet365 Canada and reports historical over/under frequencies, push counts, break-even prices, and descriptive historical EV.
+
+This is deliberately a research baseline, not an AI prediction model. It does not adjust for expected minutes, starting role, injuries, opponent, pace, recent role changes, or market movement; it does not automatically retrieve sportsbook prices; and it does not scrape sportsbook apps. A historical hit rate is not a calibrated future probability. Only use data you are permitted to download and reuse.
+
+TheScore's media app advertises scores, box scores and player statistics, but its unofficial feed is not a licensed integration. Its published terms restrict automated extraction and limit content to personal, non-commercial use. This project therefore does not scrape theScore. See theScore's app listing and terms before manually exporting or reusing any content. A licensed statistics and odds provider is required for reliable automated player-prop coverage and exact Canadian sportsbook prices.
