@@ -284,3 +284,29 @@ def test_performance_by_sport_groups_only_settled_bets(tmp_path, monkeypatch):
     assert rows[1]["Pushes"] == 1
     assert rows[1]["Win rate"] is None
     assert rows[1]["ROI"] == 0.0
+
+
+def test_max_drawdown_tracks_peak_to_trough_settled_pnl(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "drawdown-test.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA",
+        "event": "A vs B",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.5,
+    }
+    ids = []
+    for stake in (2.0, 3.0, 1.0):
+        storage.add_bet(candidate, stake)
+        ids.append(int(storage.load_bets().iloc[0]["id"]))
+
+    assert storage.update_result(ids[0], "WIN")  # +2
+    assert storage.update_result(ids[1], "LOSS")  # -3; drawdown from +2 is 3
+    assert storage.update_result(ids[2], "WIN")  # +1; recovers part of drawdown
+
+    summary = storage.performance_summary()
+    assert summary["net_pnl"] == 0.0
+    assert summary["max_drawdown"] == 3.0
+    by_sport = storage.performance_by_sport()
+    assert by_sport[0]["Max drawdown (CAD)"] == 3.0
