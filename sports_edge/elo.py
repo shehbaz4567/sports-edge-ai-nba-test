@@ -60,7 +60,8 @@ def predict_matchup(home_team: str, away_team: str,
 
 
 def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
-                   home_advantage: float = DEFAULT_HOME_ADVANTAGE) -> dict[str, Any]:
+                   home_advantage: float = DEFAULT_HOME_ADVANTAGE,
+                   offseason_carryover: float = 0.75) -> dict[str, Any]:
     """Run a chronological, pre-game Elo backtest on historical results.
 
     Required columns: date, home_team, away_team, home_score, away_score.
@@ -80,9 +81,18 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
     if data.empty:
         raise ValueError("No valid completed games found in the supplied data.")
 
+    if "season" in data.columns:
+        data["season"] = pd.to_numeric(data["season"], errors="coerce")
     ratings: dict[str, float] = {}
+    previous_season = None
     rows: list[dict[str, Any]] = []
     for game in data.itertuples(index=False):
+        season = getattr(game, "season", None)
+        if season is not None and pd.notna(season):
+            season = int(season)
+            if previous_season is not None and season != previous_season:
+                ratings = regress_ratings_to_mean(ratings, offseason_carryover)
+            previous_season = season
         home = str(game.home_team)
         away = str(game.away_team)
         hs, aws = float(game.home_score), float(game.away_score)
@@ -133,7 +143,8 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
 
 def backtest_holdout(games: pd.DataFrame, test_season: int,
                      k_factor: float = DEFAULT_K,
-                     home_advantage: float = DEFAULT_HOME_ADVANTAGE) -> dict[str, Any]:
+                     home_advantage: float = DEFAULT_HOME_ADVANTAGE,
+                     offseason_carryover: float = 0.75) -> dict[str, Any]:
     """Train on seasons before test_season, then evaluate that season sequentially.
 
     Ratings are initialized from earlier seasons. For each held-out game, the
@@ -157,7 +168,12 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
         raise ValueError(f"Need both earlier training seasons and season {test_season} test games.")
 
     ratings: dict[str, float] = {}
+    previous_season = None
     for game in training.itertuples(index=False):
+        season = int(game.season)
+        if previous_season is not None and season != previous_season:
+            ratings = regress_ratings_to_mean(ratings, offseason_carryover)
+        previous_season = season
         home, away = str(game.home_team), str(game.away_team)
         hs, aws = float(game.home_score), float(game.away_score)
         neutral = bool(getattr(game, "neutral", False))
@@ -168,6 +184,9 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
         ratings[home] = rh + change
         ratings[away] = ra - change
 
+    # Apply one offseason regression between the final training season and test season.
+    if previous_season is not None and int(test_season) != previous_season:
+        ratings = regress_ratings_to_mean(ratings, offseason_carryover)
     rows: list[dict[str, Any]] = []
     for game in testing.itertuples(index=False):
         home, away = str(game.home_team), str(game.away_team)
@@ -209,6 +228,7 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
                                       (1.0 - actuals) * (1.0 - baseline_probs).map(math.log))).mean()),
         "predictions": predictions,
         "final_ratings": dict(sorted(ratings.items(), key=lambda item: item[1], reverse=True)),
+        "offseason_carryover": offseason_carryover,
     }
 
 
