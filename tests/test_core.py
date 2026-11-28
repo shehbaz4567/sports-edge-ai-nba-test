@@ -93,3 +93,17 @@ def test_kelly_fraction_rejects_invalid_inputs(odds, probability):
 
 def test_paper_stake_can_skip_daily_exposure_limit():
     assert paper_stake_error(1.0, 2.0, 10.0, None) is None
+
+
+def test_minimum_edge_threshold_uses_probability_edge_not_expected_value():
+    # At 3.00 odds and 36% probability, EV is +8%, but probability edge is only +2.67%.
+    result = evaluate_candidate(decimal_odds=3.0, probability=0.36, min_edge=0.03)
+    assert result["ev"] == pytest.approx(0.08)
+    assert result["edge"] == pytest.approx(0.0266666667)
+    assert result["qualifies"] is False
+
+
+def test_minimum_edge_threshold_is_inclusive():
+    result = evaluate_candidate(decimal_odds=2.0, probability=0.53, min_edge=0.03)
+    assert result["edge"] == pytest.approx(0.03)
+    assert result["qualifies"] is True
