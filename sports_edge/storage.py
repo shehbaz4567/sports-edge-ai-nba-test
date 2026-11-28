@@ -111,7 +111,7 @@ def risk_status(starting_bankroll, daily_cap, daily_stop, drawdown_limit):
                 today_pnl += pnl
 
     halted, reason = False, ""
-    if exposure >= daily_cap:
+    if daily_cap > 0 and exposure >= daily_cap:
         halted, reason = True, "daily exposure cap reached"
     elif daily_stop > 0 and today_pnl <= -abs(daily_stop):
         halted, reason = True, "daily loss stop reached"
