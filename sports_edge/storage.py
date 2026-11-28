@@ -170,6 +170,18 @@ def export_backup():
     return json.dumps(payload, indent=2, allow_nan=False)
 
 
+
+def _max_drawdown(rows):
+    """Return the largest peak-to-trough decline in cumulative settled P/L."""
+    cumulative = 0.0
+    peak = 0.0
+    largest = 0.0
+    for row in rows:
+        cumulative += float(row["pnl"] or 0.0)
+        peak = max(peak, cumulative)
+        largest = max(largest, peak - cumulative)
+    return largest
+
 def performance_summary():
     """Summarize settled paper results; pushes are excluded from win rate."""
     with conn() as c:
@@ -184,6 +196,9 @@ def performance_summary():
     decisive = int(row["decisive"] or 0)
     settled_stakes = float(row["settled_stakes"] or 0.0)
     net_pnl = float(row["net_pnl"] or 0.0)
+    with conn() as c:
+        history = c.execute("SELECT pnl FROM bets WHERE result!='OPEN' ORDER BY settled_at, id").fetchall()
+    max_drawdown = _max_drawdown(history)
     return {
         "wins": int(row["wins"] or 0),
         "losses": int(row["losses"] or 0),
@@ -193,6 +208,7 @@ def performance_summary():
         "settled_stakes": settled_stakes,
         "net_pnl": net_pnl,
         "roi": (net_pnl / settled_stakes) if settled_stakes else None,
+        "max_drawdown": max_drawdown,
     }
 
 
@@ -207,6 +223,11 @@ def performance_by_sport():
             COALESCE(SUM(CASE WHEN result!='OPEN' THEN stake ELSE 0 END), 0) settled_stakes,
             COALESCE(SUM(CASE WHEN result!='OPEN' THEN pnl ELSE 0 END), 0) net_pnl
             FROM bets WHERE result!='OPEN' GROUP BY sport ORDER BY sport""").fetchall()
+    with conn() as c:
+        history = c.execute("SELECT sport, pnl FROM bets WHERE result!='OPEN' ORDER BY settled_at, id").fetchall()
+    pnl_by_sport = {}
+    for item in history:
+        pnl_by_sport.setdefault(item["sport"], []).append(item)
     result = []
     for row in rows:
         decisive = int(row["decisive"] or 0)
@@ -221,5 +242,6 @@ def performance_by_sport():
             "Win rate": (int(row["wins"] or 0) / decisive) if decisive else None,
             "Net P/L (CAD)": pnl,
             "ROI": (pnl / stakes) if stakes else None,
+            "Max drawdown (CAD)": _max_drawdown(pnl_by_sport.get(row["sport"], [])),
         })
     return result
