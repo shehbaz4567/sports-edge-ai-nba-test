@@ -211,6 +211,17 @@ with tab3:
     if bets.empty:
         st.write("No paper bets logged yet.")
     else:
+        settled_history = bets[bets["result"] != "OPEN"].copy()
+        if "settled_at" in settled_history.columns and not settled_history.empty:
+            settled_history["settled_at"] = pd.to_datetime(settled_history["settled_at"], utc=True, errors="coerce")
+            settled_history = settled_history.dropna(subset=["settled_at"]).sort_values("settled_at")
+            if not settled_history.empty:
+                settled_history["Cumulative net P/L (CAD)"] = pd.to_numeric(settled_history["pnl"], errors="coerce").fillna(0).cumsum()
+                settled_history["Settlement (Edmonton)"] = settled_history["settled_at"].dt.tz_convert("America/Edmonton").dt.strftime("%Y-%m-%d %H:%M")
+                chart_data = settled_history.set_index("Settlement (Edmonton)")[["Cumulative net P/L (CAD)"]]
+                st.markdown("**Cumulative settled paper P/L**")
+                st.line_chart(chart_data)
+                st.caption("Chronological net profit/loss from settled paper bets, displayed in Edmonton time. This is not a forecast.")
         st.dataframe(bets, use_container_width=True, hide_index=True)
         st.download_button(
             "Download paper bet history (CSV)",
