@@ -42,7 +42,7 @@ The Streamlit app requires an `APP_PASSWORD` secret before it will show the dash
 APP_PASSWORD = "choose-a-long-unique-password"
 ```
 
-Do not commit this password to GitHub or share it. The test repository is public, and its password gate is only a lightweight single-user safeguard, not strong authentication or multi-user account security. Do not store private or sensitive records in this test deployment. Starting bankroll and risk-control settings are stored in the SQLite database alongside the paper ledger. The Bet History tab provides a full JSON backup containing both bets and saved settings; download it regularly and keep it private.
+Do not commit this password to GitHub or share it. The test repository is public, and its password gate is only a lightweight single-user safeguard, not strong authentication or multi-user account security. Do not store private or sensitive records in this test deployment. Starting bankroll and risk-control settings are stored in the active database alongside the paper ledger (SQLite by default, or PostgreSQL when `DATABASE_URL` is configured). The Bet History tab provides a full JSON backup containing both bets and saved settings; download it regularly and keep it private.
 
 Deploy the Dockerfile or docker-compose stack to a reputable cloud VM/container host. Persist `/app/data` so the SQLite ledger survives restarts. Streamlit Community Cloud should be treated as a demo/test host for this SQLite setup; its local filesystem is not a dependable permanent database and may be deleted at any time. Download a private backup before relying on recorded data. Use HTTPS and stronger authentication or a VPN before production use.
 
