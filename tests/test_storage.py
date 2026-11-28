@@ -144,3 +144,18 @@ def test_add_bet_rejects_missing_event_details(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         storage.add_bet({"sport": "NBA Basketball", "event": "", "market": "Moneyline",
                          "odds": 2.0, "probability": 0.5}, 1.0)
+
+
+def test_zero_daily_exposure_cap_disables_only_that_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "zero-daily-cap.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Team A vs Team B",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.5,
+    }
+    storage.add_bet(candidate, 1.0)
+    status = storage.risk_status(100.0, 0.0, 0.0, 0.0)
+    assert status["halted"] is False
