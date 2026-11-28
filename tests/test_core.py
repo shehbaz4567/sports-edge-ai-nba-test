@@ -89,3 +89,7 @@ def test_evaluate_candidate_rejects_non_finite_or_negative_thresholds(odds, prob
 def test_kelly_fraction_rejects_invalid_inputs(odds, probability):
     with pytest.raises(ValueError):
         kelly_fraction(odds, probability)
+
+
+def test_paper_stake_can_skip_daily_exposure_limit():
+    assert paper_stake_error(1.0, 2.0, 10.0, None) is None
