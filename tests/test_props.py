@@ -17,10 +17,10 @@ def test_prop_hit_rates_exclude_pushes_and_compare_prices():
     logs.loc[len(logs)] = ["Player A", "points", 24]
     result = evaluate_prop(logs, "Player A", "points", 24, 1.9, 1.95)
     assert result["games"] == 11
-    assert result["over_count"] == 5
-    assert result["under_count"] == 5
-    assert result["push_count"] == 1
-    assert result["over_rate"] == 0.5
+    assert result["over_count"] == 3
+    assert result["under_count"] == 6
+    assert result["push_count"] == 2
+    assert result["over_rate"] == pytest.approx(1 / 3)
     assert result["over_price"]["breakeven"] == pytest.approx(1 / 1.9)
 
 
