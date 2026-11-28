@@ -23,6 +23,11 @@ def _database_url():
         return ""
 
 
+def database_backend():
+    """Return the configured storage backend name without exposing credentials."""
+    return "PostgreSQL" if _database_url() else "SQLite"
+
+
 def _postgres_sql(sql):
     """Translate this module's SQLite-style placeholders for psycopg."""
     return sql.replace("?", "%s")
