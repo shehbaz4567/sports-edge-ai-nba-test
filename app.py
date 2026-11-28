@@ -3,7 +3,7 @@ import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
-from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary, performance_by_sport, calibration_by_probability
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, performance_summary, performance_by_sport, calibration_by_probability, database_backend
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
@@ -268,6 +268,7 @@ with tab3:
 
 with tab4:
     st.subheader("Deployment and data connections")
+    st.info(f"Active paper-ledger storage: **{database_backend()}**. PostgreSQL is active only when DATABASE_URL is configured; otherwise this app uses local SQLite.")
     st.error("Important: this test app uses SQLite on Streamlit Community Cloud. Its local filesystem is not persistent; a restart or redeploy can erase the paper ledger and saved settings. Download a private JSON backup from Bet History before relying on any recorded data.")
     st.warning("This test repository is public. The app password is only a lightweight access gate, not strong authentication. Do not store sensitive information or share the password.")
     st.markdown("""
