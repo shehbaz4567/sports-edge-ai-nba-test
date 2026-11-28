@@ -70,3 +70,16 @@ The **Player props lab** accepts a CSV of completed player game logs with column
 This is deliberately a research baseline, not an AI prediction model. It does not adjust for expected minutes, starting role, injuries, opponent, pace, recent role changes, or market movement; it does not automatically retrieve sportsbook prices; and it does not scrape sportsbook apps. A historical hit rate is not a calibrated future probability. Only use data you are permitted to download and reuse.
 
 TheScore's media app advertises scores, box scores and player statistics, but its unofficial feed is not a licensed integration. Its published terms restrict automated extraction and limit content to personal, non-commercial use. This project therefore does not scrape theScore. See theScore's app listing and terms before manually exporting or reusing any content. A licensed statistics and odds provider is required for reliable automated player-prop coverage and exact Canadian sportsbook prices.
+
+
+## Player props research (development branch)
+The Player Props Lab accepts player game logs as CSV with required columns `player`, `stat`, and `value`. Optional columns:
+- `game_date`: ISO-style game date; used to sort the latest games chronologically.
+- `minutes`: player minutes; enables per-minute production scaled to a manually supplied expected-minutes estimate.
+- `opponent`: opponent abbreviation/name; enables a conservative historical player-vs-opponent split when at least three games are present.
+
+The projection is exploratory and is not a calibrated probability. The opponent split is shrunk toward the player's overall historical average and deliberately limited; it does not represent a causal defensive matchup model. It does not account for injuries, lineup changes, role, pace, travel, rest or uncertain playing time. Historical EV is descriptive only and must not be treated as a forecast of profit.
+
+FanDuel Canada and bet365 Canada prices are entered manually by the user. No sportsbook login, scraping, account access or bet placement is implemented.
+
+**Data-source constraint:** NBA.com terms restrict NBA statistics to private non-commercial/news uses and expressly prohibit use in connection with gambling activity. Do not use NBA.com/Stats data as an automated source for this betting-oriented feature without written permission. The app currently requires game logs from a source whose terms permit this use; source licensing and accuracy must be checked before integration.
