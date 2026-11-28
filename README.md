@@ -12,6 +12,20 @@ A multi-sport opportunity evaluation dashboard with paper-bet tracking and conse
 ## NBA Elo baseline
 Use **Load free NBA historical dataset** in the NBA Elo lab tab. The app downloads the public CSV from `MrBridgeHQ/mrbridge-datasets` (2016–17 through 2025–26 seasons) and normalizes the score columns. It processes games chronologically, predicts each game before updating ratings, accounts for neutral-site games, and reports accuracy, Brier score and log loss. It is a basic team-strength baseline only; it does not yet include injuries, rest, lineups, player stats or market calibration. The dataset is a third-party community dataset; inspect its provenance and corrections before relying on it.
 
+## Optional PostgreSQL storage (Neon or another PostgreSQL host)
+
+SQLite remains the default when `DATABASE_URL` is not set. To use a persistent external PostgreSQL database, create a PostgreSQL database with your provider and add its connection URL as a private Streamlit secret named `DATABASE_URL`. Prefer the provider's pooled connection URL for normal app traffic. Never paste the URL into source code, GitHub, screenshots, or chat.
+
+For Streamlit Community Cloud, open **Manage app → Settings → Secrets** and add:
+
+```toml
+DATABASE_URL = "postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require"
+```
+
+Restart/redeploy the app after saving the secret. On first startup, the app creates the required tables and adds the settlement timestamp column if missing. Existing SQLite records are **not** copied automatically; export a JSON backup and use a deliberate migration/import process before switching a ledger with real history. Keep the original SQLite backup private and unchanged until the PostgreSQL copy is verified. Removing `DATABASE_URL` returns the app to its local SQLite database.
+
+This optional backend does not make Streamlit Community Cloud a persistent scheduler or guarantee 24/7 monitoring. PostgreSQL durability, backup retention, compute sleep/availability, and pricing depend on the database provider and selected plan. Test recovery and backups before relying on it.
+
 ## Run locally
 ```bash
 python -m venv .venv
