@@ -196,3 +196,31 @@ def test_full_backup_contains_bets_and_settings(tmp_path, monkeypatch):
     assert backup["bets"][0]["event"] == "Team A vs Team B"
     assert backup["settings"]["starting_bankroll"] == "100.0"
     assert backup["settings"]["daily_cap"] == "3.0"
+
+
+def test_settlement_records_timestamp_and_existing_database_migrates(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "legacy-ledger.db")
+    # Simulate a database created before the settled_at column existed.
+    import sqlite3
+    with sqlite3.connect(storage.DB) as conn:
+        conn.execute("""CREATE TABLE bets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            sport TEXT, event TEXT, market TEXT,
+            odds REAL, probability REAL, stake REAL,
+            verified INTEGER DEFAULT 0, note TEXT,
+            result TEXT DEFAULT 'OPEN', pnl REAL DEFAULT 0
+        )""")
+        conn.execute("""INSERT INTO bets
+            (created_at, sport, event, market, odds, probability, stake)
+            VALUES ('2026-01-01T00:00:00+00:00', 'NBA', 'A vs B', 'Moneyline', 2.0, 0.5, 1.0)
+        """)
+
+    storage.init_db()
+    assert "settled_at" in {row["name"] for row in storage.conn().execute("PRAGMA table_info(bets)")}
+
+    bet_id = int(storage.load_bets().iloc[0]["id"])
+    assert storage.update_result(bet_id, "WIN") is True
+    settled = storage.load_bets().iloc[0]
+    assert settled["settled_at"]
+    assert settled["result"] == "WIN"
