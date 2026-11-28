@@ -2,3 +2,4 @@ streamlit>=1.38,<2
 pandas>=2.2,<3
 requests>=2.32,<3
 tzdata>=2024.1
+psycopg[binary]>=3.2,<4
