@@ -20,7 +20,7 @@ def evaluate_candidate(decimal_odds: float, probability: float, min_edge: float 
         "breakeven": breakeven,
         "ev": ev,
         "edge": edge,
-        "qualifies": ev >= min_edge and edge > 0,
+        "qualifies": edge >= min_edge,
     }
 
 
