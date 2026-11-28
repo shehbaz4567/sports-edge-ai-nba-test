@@ -1,0 +1,86 @@
+"""Transparent player-prop evaluation from user-provided game logs and sportsbook prices.
+
+This is a descriptive baseline, not a trained or calibrated prediction model.
+"""
+from __future__ import annotations
+
+import math
+import pandas as pd
+
+REQUIRED_COLUMNS = {"player", "stat", "value"}
+
+
+def validate_game_logs(frame: pd.DataFrame) -> pd.DataFrame:
+    missing = REQUIRED_COLUMNS - {str(c).strip().lower() for c in frame.columns}
+    if missing:
+        raise ValueError("CSV must contain columns: player, stat, value.")
+    data = frame.copy()
+    data.columns = [str(c).strip().lower() for c in data.columns]
+    data["player"] = data["player"].astype(str).str.strip()
+    data["stat"] = data["stat"].astype(str).str.strip().str.lower()
+    data["value"] = pd.to_numeric(data["value"], errors="coerce")
+    data = data.dropna(subset=["value"])
+    data = data[(data["player"] != "") & (data["stat"] != "")]
+    if data.empty:
+        raise ValueError("No valid player game-log rows were found.")
+    if not data["value"].map(math.isfinite).all():
+        raise ValueError("Game-log values must be finite.")
+    return data
+
+
+def evaluate_prop(
+    game_logs: pd.DataFrame,
+    player: str,
+    stat: str,
+    line: float,
+    over_odds: float | None = None,
+    under_odds: float | None = None,
+    min_games: int = 8,
+) -> dict:
+    """Return historical over/under frequencies and transparent price math."""
+    data = validate_game_logs(game_logs)
+    rows = data[
+        data["player"].str.casefold().eq(player.strip().casefold())
+        & data["stat"].str.casefold().eq(stat.strip().casefold())
+    ]
+    if len(rows) < min_games:
+        raise ValueError(f"Only {len(rows)} game logs found; at least {min_games} are required.")
+    line = float(line)
+    if not math.isfinite(line):
+        raise ValueError("Prop line must be finite.")
+    values = rows["value"].astype(float)
+    over_n = int((values > line).sum())
+    under_n = int((values < line).sum())
+    push_n = int((values == line).sum())
+    n = len(values)
+    # Exclude pushes from the binary hit-rate denominator.
+    decided = over_n + under_n
+    over_rate = over_n / decided if decided else None
+    under_rate = under_n / decided if decided else None
+
+    def price_result(odds, probability):
+        if odds is None or probability is None:
+            return None
+        odds = float(odds)
+        if not math.isfinite(odds) or odds <= 1:
+            raise ValueError("Decimal odds must be greater than 1.")
+        return {
+            "odds": odds,
+            "breakeven": 1 / odds,
+            "historical_ev": probability * odds - 1,
+        }
+
+    return {
+        "games": n,
+        "over_count": over_n,
+        "under_count": under_n,
+        "push_count": push_n,
+        "over_rate": over_rate,
+        "under_rate": under_rate,
+        "mean": float(values.mean()),
+        "median": float(values.median()),
+        "std_dev": float(values.std(ddof=1)) if n > 1 else 0.0,
+        "over_price": price_result(over_odds, over_rate),
+        "under_price": price_result(under_odds, under_rate),
+        "warning": "Historical hit rate is descriptive, not a calibrated forecast. It does not adjust for minutes, role, injuries, opponent, pace or line movement.",
+    }
