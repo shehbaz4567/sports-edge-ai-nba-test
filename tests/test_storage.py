@@ -255,3 +255,30 @@ def test_performance_summary_excludes_open_bets_and_pushes_from_win_rate(tmp_pat
     assert summary["settled_stakes"] == 5.0
     assert summary["net_pnl"] == 2.0
     assert summary["roi"] == 0.4
+
+
+def test_performance_by_sport_groups_only_settled_bets(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "sport-performance.db")
+    storage.init_db()
+    nba = {"sport": "NBA", "event": "A vs B", "market": "Moneyline", "odds": 2.0, "probability": 0.5}
+    nhl = {"sport": "NHL", "event": "C vs D", "market": "Moneyline", "odds": 2.0, "probability": 0.5}
+    storage.add_bet(nba, 2.0)
+    nba_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(nba, 2.0)
+    nba_loss_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(nhl, 5.0)
+    nhl_id = int(storage.load_bets().iloc[0]["id"])
+    storage.add_bet(nhl, 3.0)  # open bet excluded
+    assert storage.update_result(nba_id, "WIN")
+    assert storage.update_result(nba_loss_id, "LOSS")
+    assert storage.update_result(nhl_id, "PUSH")
+
+    rows = storage.performance_by_sport()
+    assert [row["Sport"] for row in rows] == ["NBA", "NHL"]
+    assert rows[0]["Wins"] == 1 and rows[0]["Losses"] == 1
+    assert rows[0]["Win rate"] == 0.5
+    assert rows[0]["Net P/L (CAD)"] == 0.0
+    assert rows[0]["ROI"] == 0.0
+    assert rows[1]["Pushes"] == 1
+    assert rows[1]["Win rate"] is None
+    assert rows[1]["ROI"] == 0.0
