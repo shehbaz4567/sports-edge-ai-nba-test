@@ -121,6 +121,13 @@ with tab3:
         st.write("No paper bets logged yet.")
     else:
         st.dataframe(bets, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download paper bet history (CSV)",
+            data=bets.to_csv(index=False).encode("utf-8"),
+            file_name="sports-edge-paper-bets.csv",
+            mime="text/csv",
+            help="Keep a backup of your paper-trading ledger outside the app.",
+        )
         st.markdown("**Settle an open paper bet**")
         open_bets = bets[bets["result"] == "OPEN"]
         if not open_bets.empty:
