@@ -214,6 +214,7 @@ def performance_by_sport():
         pnl = float(row["net_pnl"] or 0.0)
         result.append({
             "Sport": row["sport"],
+            "Decided bets": decisive,
             "Wins": int(row["wins"] or 0),
             "Losses": int(row["losses"] or 0),
             "Pushes": int(row["pushes"] or 0),
