@@ -1,0 +1,265 @@
+import streamlit as st
+import pandas as pd
+from datetime import datetime, timezone
+from sports_edge.core import evaluate_candidate, kelly_fraction
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status
+from sports_edge.notify import send_ntfy
+from sports_edge.odds_api import fetch_odds, SPORT_KEYS
+from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup
+from sports_edge.datasets import load_nba_history
+
+st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
+init_db()
+
+SPORTS = ["NBA Basketball", "NHL Hockey", "NFL Football", "Soccer", "MLB Baseball", "UFC / MMA"]
+st.title("🏟️ Sports Edge AI")
+st.caption("Paper-trading MVP • FanDuel price verification is manual • No real-money execution")
+
+with st.sidebar:
+    st.header("Bankroll controls")
+    bankroll = st.number_input("Paper bankroll (CAD)", min_value=0.0, value=100.0, step=5.0)
+    max_bet = st.number_input("Maximum stake per bet (CAD)", min_value=0.0, value=1.0, step=0.25)
+    daily_cap = st.number_input("Maximum daily exposure (CAD)", min_value=0.0, value=3.0, step=0.5)
+    daily_stop = st.number_input("Daily loss stop (CAD)", min_value=0.0, value=3.0, step=0.5)
+    min_edge = st.slider("Minimum estimated edge (%)", 0.0, 15.0, 3.0, 0.5)
+    st.divider()
+    st.caption("Initial configuration: $100 bankroll, $1 maximum stake, $3 daily exposure and loss stop. This is a simulator, not a profit guarantee.")
+
+summary = bankroll_summary(bankroll)
+risk = risk_status(bankroll, daily_cap, daily_stop, 20.0)
+c1,c2,c3,c4 = st.columns(4)
+c1.metric("Paper bankroll", f"${summary['bankroll']:.2f}")
+c2.metric("Settled P/L", f"${summary['pnl']:+.2f}")
+c3.metric("Open exposure", f"${summary['open_stakes']:.2f}")
+c4.metric("Settled bets", str(summary["settled"]))
+if risk["halted"]:
+    st.error("PAPER-TRADING STOP ACTIVE: " + risk["reason"] + ". New paper bets are blocked.")
+else:
+    st.caption("Today exposure: $" + format(risk["today_exposure"], ".2f") + " | Today settled P/L: $" + format(risk["today_pnl"], "+.2f"))
+
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["Opportunity scanner", "Paper bet entry", "Bet history", "System & deployment", "Live odds", "NBA Elo lab"])
+
+with tab1:
+    st.subheader("Evaluate a potential opportunity")
+    st.info("Enter the current FanDuel price only after checking it in your own Alberta-eligible FanDuel account. Probability is an estimate you supply or import from a separately validated model; the MVP does not invent predictions.")
+    with st.form("candidate"):
+        a,b,c = st.columns(3)
+        sport = a.selectbox("Sport", SPORTS)
+        event = b.text_input("Event / matchup", placeholder="Team A vs Team B")
+        market = c.text_input("Market / selection", placeholder="Moneyline — Team A")
+        d,e,f = st.columns(3)
+        odds = d.number_input("FanDuel decimal odds", min_value=1.01, value=2.10, step=0.01)
+        probability = e.number_input("Your model probability (%)", min_value=1.0, max_value=99.0, value=50.0, step=0.5)
+        verified = f.checkbox("I manually verified this price in FanDuel")
+        note = st.text_input("Notes (injuries, lineup, surface, goalie, etc.)")
+        submitted = st.form_submit_button("Evaluate opportunity", type="primary")
+    if submitted:
+        result = evaluate_candidate(odds, probability/100, min_edge/100)
+        st.session_state["candidate"] = {"sport":sport,"event":event,"market":market,"odds":odds,"probability":probability/100,"verified":verified,"note":note,"result":result}
+    cand = st.session_state.get("candidate")
+    if cand:
+        r = cand["result"]
+        x,y,z = st.columns(3)
+        x.metric("Estimated expected value", f"{r['ev']*100:+.2f}%")
+        y.metric("Break-even probability", f"{r['breakeven']*100:.2f}%")
+        z.metric("Model edge", f"{r['edge']*100:+.2f}%")
+        if r["qualifies"] and cand["verified"]:
+            st.success("Paper-trade candidate qualifies under the selected edge threshold and FanDuel price has been manually verified.")
+        elif r["qualifies"]:
+            st.warning("Positive estimated edge, but FanDuel price is not verified. Do not record it as an actionable FanDuel opportunity yet.")
+        else:
+            st.error("Does not meet the selected minimum edge. No bet recommended.")
+        st.caption("EV = probability × decimal odds − 1. This estimate is only as reliable as the probability input; it does not account for model error.")
+        if r["qualifies"] and cand["verified"]:
+            stake = min(max_bet, bankroll*0.01)
+            if risk["halted"]:
+                st.error("Risk stop is active; no new paper bet can be recorded.")
+            elif stake > max(0.0, daily_cap-risk["today_exposure"]):
+                st.warning("Not enough remaining daily exposure allowance for this stake.")
+            elif st.button(f"Record ${stake:.2f} paper bet"):
+                add_bet(cand, stake)
+                if st.secrets.get("NTFY_TOPIC", ""):
+                    send_ntfy(st.secrets["NTFY_TOPIC"], f"Paper bet logged: {cand['sport']} — {cand['event']} — {cand['market']} — ${stake:.2f}")
+                st.success("Paper bet recorded. No money was wagered.")
+                st.rerun()
+
+with tab2:
+    st.subheader("Manual paper bet")
+    st.caption("Use this only for simulated bets. It never interacts with FanDuel.")
+    with st.form("manual"):
+        sport2 = st.selectbox("Sport", SPORTS, key="sport2")
+        event2 = st.text_input("Event", key="event2")
+        market2 = st.text_input("Selection", key="market2")
+        odds2 = st.number_input("Decimal odds", min_value=1.01, value=2.0, key="odds2")
+        stake2 = st.number_input("Paper stake (CAD)", min_value=0.01, max_value=float(max(0.01, max_bet)), value=float(min(1.0,max(0.01,max_bet))), step=0.25, key="stake2")
+        prob2 = st.number_input("Estimated probability (%)", min_value=1.0, max_value=99.0, value=50.0, key="prob2")
+        verified2 = st.checkbox("FanDuel price manually verified", key="verified2")
+        go = st.form_submit_button("Log paper bet")
+    if go:
+        if risk["halted"]:
+            st.error("Risk stop is active; no new paper bet can be recorded.")
+        elif not verified2:
+            st.error("Verify the price in FanDuel first.")
+        elif stake2 > max_bet:
+            st.error("Stake exceeds the configured per-bet limit.")
+        elif stake2 > max(0.0, daily_cap-risk["today_exposure"]):
+            st.error("Stake would exceed the remaining daily exposure cap.")
+        else:
+            data={"sport":sport2,"event":event2,"market":market2,"odds":odds2,"probability":prob2/100,"verified":verified2,"note":"Manual paper entry"}
+            add_bet(data, stake2)
+            st.success("Paper bet logged.")
+            st.rerun()
+
+with tab3:
+    st.subheader("Paper bet history")
+    bets = load_bets()
+    if bets.empty:
+        st.write("No paper bets logged yet.")
+    else:
+        st.dataframe(bets, use_container_width=True, hide_index=True)
+        st.markdown("**Settle an open paper bet**")
+        open_bets = bets[bets["result"] == "OPEN"]
+        if not open_bets.empty:
+            choices = {f"#{int(row.id)} · {row.sport} · {row.event} · {row.market}": int(row.id) for row in open_bets.itertuples()}
+            selected = st.selectbox("Open bet", list(choices.keys()))
+            outcome = st.radio("Outcome", ["WIN", "LOSS", "PUSH"], horizontal=True)
+            if st.button("Settle selected paper bet"):
+                update_result(choices[selected], outcome)
+                st.success("Paper bet settled.")
+                st.rerun()
+
+with tab4:
+    st.subheader("Deployment and data connections")
+    st.markdown("""
+**Included in this MVP**
+- Seven-sport manual opportunity evaluation.
+- EV and break-even calculations.
+- Paper-bet ledger stored in SQLite.
+- Stake caps and exposure visibility.
+- Optional phone push alerts through [ntfy](https://ntfy.sh).
+- Docker deployment files for an always-on cloud host.
+
+**Not included / not claimed**
+- No autonomous FanDuel login, deposits or bet placement.
+- No guaranteed or fabricated AI predictions.
+- No live odds feed is active until you configure a licensed data provider/API key.
+- Five-minute polling is a scheduler target; provider rate limits and active-event detection must be respected.
+
+**Optional data feed**
+Configure `ODDS_API_KEY` in Streamlit secrets or environment variables. The included integration is a starter adapter for The Odds API. It fetches odds where supported; it does not establish FanDuel Canada availability. Always manually verify the actual FanDuel Canada price.
+
+**Cloud deployment**
+1. Push this project to a private Git repository.
+2. Deploy the included Dockerfile to a cloud VM/container service.
+3. Set a persistent volume at `/app/data`.
+4. Configure `NTFY_TOPIC` and, if desired, `ODDS_API_KEY`.
+5. Restrict dashboard access with your hosting provider's authentication / VPN.
+""")
+    st.warning("For real use, secure the dashboard behind authentication and HTTPS. Do not put sportsbook passwords, session cookies or payment details in this application.")
+
+st.caption(f"Last dashboard refresh: {datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %Z')}")
+
+
+with tab5:
+    st.subheader("Live odds feed — connection test")
+    st.caption("This retrieves available odds from The Odds API. It does not predict winners, guarantee FanDuel Canada coverage, or place bets.")
+    try:
+        odds_key = st.secrets.get("ODDS_API_KEY", "")
+    except Exception:
+        odds_key = ""
+    if not odds_key:
+        st.warning("No ODDS_API_KEY found in Streamlit Secrets. Add it under App settings → Secrets, then reboot the app.")
+    else:
+        sport_choice = st.selectbox("Choose a sport", SPORTS, key="live_odds_sport")
+        region_choice = st.selectbox("Odds region", ["ca", "us", "us2", "uk", "eu", "au"], index=0, help="CA returns supported Canadian bookmakers; availability varies by sport and market. It does not guarantee FanDuel Canada coverage.")
+        if st.button("Fetch available odds", type="primary"):
+            sport_keys = SPORT_KEYS.get(sport_choice, [])
+            if not sport_keys:
+                st.error("No API sport key is configured for this sport yet.")
+            else:
+                collected = []
+                errors = []
+                for sport_key in sport_keys:
+                    try:
+                        collected.extend(fetch_odds(sport_key, regions=region_choice, markets="h2h", api_key=odds_key))
+                    except Exception as exc:
+                        errors.append(f"{sport_key}: {exc}")
+                if collected:
+                    rows = []
+                    for game in collected:
+                        for bookmaker in game.get("bookmakers", []):
+                            for market_data in bookmaker.get("markets", []):
+                                for outcome in market_data.get("outcomes", []):
+                                    rows.append({
+                                        "Event": f"{game.get('away_team', '?')} at {game.get('home_team', '?')}",
+                                        "Start (UTC)": game.get("commence_time", ""),
+                                        "Bookmaker": bookmaker.get("title", ""),
+                                        "Market": market_data.get("key", ""),
+                                        "Selection": outcome.get("name", ""),
+                                        "Decimal odds": outcome.get("price", ""),
+                                    })
+                    if rows:
+                        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                        st.success(f"Retrieved {len(rows)} available prices. Check your actual FanDuel Canada price separately before evaluating a paper bet.")
+                    else:
+                        st.info("The API returned events but no bookmaker prices for this region/market.")
+                else:
+                    st.warning("No odds were returned for this selection. The sport may be out of season, unsupported, or unavailable in this region.")
+                for error in errors:
+                    st.caption(error)
+
+
+with tab6:
+    st.subheader("NBA team-strength model — historical test")
+    st.info("Load public NBA game results. Each game is predicted using only earlier results; neutral-site games do not receive a home-court boost.")
+    if st.button("Load free NBA historical dataset", type="primary"):
+        try:
+            with st.spinner("Downloading and testing historical NBA games..."):
+                history = load_nba_history()
+                report = backtest_games(history)
+                holdout = backtest_holdout(history, test_season=int(history["season"].max()))
+            st.session_state["nba_elo_ratings"] = report["final_ratings"]
+            st.session_state["nba_elo_teams"] = list(report["final_ratings"].keys())
+            st.session_state["nba_elo_report"] = report
+            st.session_state["nba_elo_holdout"] = holdout
+            st.success(f"Loaded and tested {report['games_tested']:,} completed games.")
+        except Exception as exc:
+            st.error(f"Could not load the historical dataset: {exc}")
+
+    holdout = st.session_state.get("nba_elo_holdout")
+    if holdout:
+        st.subheader(f"Out-of-sample test — season {holdout['test_season']}")
+        h1, h2, h3 = st.columns(3)
+        h1.metric("Elo accuracy", f"{holdout['accuracy']*100:.1f}%", f"{(holdout['accuracy']-holdout['baseline_accuracy'])*100:+.1f} pp vs baseline")
+        h2.metric("Elo Brier score", f"{holdout['brier_score']:.4f}", f"{holdout['brier_score']-holdout['baseline_brier_score']:+.4f} vs baseline", delta_color="inverse")
+        h3.metric("Elo log loss", f"{holdout['log_loss']:.4f}", f"{holdout['log_loss']-holdout['baseline_log_loss']:+.4f} vs baseline", delta_color="inverse")
+        st.caption(f"Trained on {holdout['training_games']:,} earlier games. Tested on {holdout['games_tested']:,} games from {holdout['test_start'].date()} to {holdout['test_end'].date()}. Each test result updates ratings only after its prediction.")
+        st.dataframe(holdout["predictions"].tail(20), use_container_width=True, hide_index=True)
+
+    report = st.session_state.get("nba_elo_report")
+    if report:
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Games tested", f"{report['games_tested']:,}")
+        m2.metric("Win accuracy", "N/A" if report["accuracy"] is None else f"{report['accuracy']*100:.1f}%")
+        m3.metric("Brier score", f"{report['brier_score']:.4f}")
+        st.caption(f"Log loss: {report['log_loss']:.4f}. Lower Brier score and log loss are better. This is a chronological historical backtest, not proof of future profitability.")
+        st.subheader("Team ratings learned from the full history")
+        ratings_df = pd.DataFrame([{"Team": team, "Elo rating": rating} for team, rating in report["final_ratings"].items()])
+        st.dataframe(ratings_df, use_container_width=True, hide_index=True)
+        st.subheader("Most recent pre-game predictions")
+        st.dataframe(report["predictions"].tail(20), use_container_width=True, hide_index=True)
+
+    saved_ratings = st.session_state.get("nba_elo_ratings", {})
+    saved_teams = st.session_state.get("nba_elo_teams", [])
+    if saved_teams:
+        st.subheader("Try a matchup using the learned ratings")
+        p1, p2 = st.columns(2)
+        home_pick = p1.selectbox("Home team", saved_teams, key="nba_elo_home")
+        away_options = [team for team in saved_teams if team != home_pick]
+        away_pick = p2.selectbox("Away team", away_options, key="nba_elo_away")
+        neutral_pick = st.checkbox("Neutral-site game", key="nba_elo_neutral")
+        if st.button("Estimate matchup probability"):
+            estimate = predict_matchup(home_pick, away_pick, saved_ratings, neutral_site=neutral_pick)
+            st.metric(f"{home_pick} estimated win probability", f"{estimate['home_win_probability']*100:.1f}%")
+            st.write(f"{away_pick}: {estimate['away_win_probability']*100:.1f}%")
+            st.caption("Baseline only. It does not yet include injuries, rest, lineups, player statistics or market calibration. Do not treat it as a betting recommendation.")
