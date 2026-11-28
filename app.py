@@ -252,6 +252,76 @@ with tab6:
     saved_ratings = st.session_state.get("nba_elo_ratings", {})
     saved_teams = st.session_state.get("nba_elo_teams", [])
     if saved_teams:
+        st.subheader("Compare learned ratings with available NBA odds")
+        st.caption("This is a model-versus-market comparison, not a betting recommendation. Historical Elo ratings end in April 2026 and are not current-season ratings.")
+        try:
+            comparison_key = st.secrets.get("ODDS_API_KEY", "")
+        except Exception:
+            comparison_key = ""
+        if not comparison_key:
+            st.warning("To use this comparison, add ODDS_API_KEY to this test app under Manage app → Settings → Secrets. Secrets from your original Streamlit app are not copied automatically.")
+        else:
+            compare_region = st.selectbox("Odds region for comparison", ["ca", "us"], index=0, key="nba_compare_region")
+            if st.button("Fetch NBA odds and compare with Elo", key="nba_compare_fetch"):
+                try:
+                    with st.spinner("Fetching NBA moneyline odds..."):
+                        events = fetch_odds("basketball_nba", regions=compare_region, markets="h2h", api_key=comparison_key)
+                    # Map The Odds API's full NBA team names to abbreviations used by the historical dataset.
+                    aliases = {
+                        "Atlanta Hawks":"ATL", "Boston Celtics":"BOS", "Brooklyn Nets":"BKN",
+                        "Charlotte Hornets":"CHA", "Chicago Bulls":"CHI", "Cleveland Cavaliers":"CLE",
+                        "Dallas Mavericks":"DAL", "Denver Nuggets":"DEN", "Detroit Pistons":"DET",
+                        "Golden State Warriors":"GSW", "Houston Rockets":"HOU", "Indiana Pacers":"IND",
+                        "Los Angeles Clippers":"LAC", "LA Clippers":"LAC", "Los Angeles Lakers":"LAL",
+                        "Memphis Grizzlies":"MEM", "Miami Heat":"MIA", "Milwaukee Bucks":"MIL",
+                        "Minnesota Timberwolves":"MIN", "New Orleans Pelicans":"NOP", "New York Knicks":"NYK",
+                        "Oklahoma City Thunder":"OKC", "Orlando Magic":"ORL", "Philadelphia 76ers":"PHI",
+                        "Phoenix Suns":"PHX", "Portland Trail Blazers":"POR", "Sacramento Kings":"SAC",
+                        "San Antonio Spurs":"SA", "Toronto Raptors":"TOR", "Utah Jazz":"UTA",
+                        "Washington Wizards":"WAS"
+                    }
+                    comparison_rows = []
+                    unmatched_events = []
+                    for event in events:
+                        home_name, away_name = event.get("home_team", ""), event.get("away_team", "")
+                        home_code, away_code = aliases.get(home_name), aliases.get(away_name)
+                        if not home_code or not away_code or home_code not in saved_ratings or away_code not in saved_ratings:
+                            unmatched_events.append(f"{away_name} at {home_name}")
+                            continue
+                        model_p = predict_matchup(home_code, away_code, saved_ratings)["home_win_probability"]
+                        for book in event.get("bookmakers", []):
+                            h2h = next((m for m in book.get("markets", []) if m.get("key") == "h2h"), None)
+                            if not h2h:
+                                continue
+                            prices = {outcome.get("name"): outcome.get("price") for outcome in h2h.get("outcomes", [])}
+                            home_odds, away_odds = prices.get(home_name), prices.get(away_name)
+                            if not home_odds or not away_odds or home_odds <= 1 or away_odds <= 1:
+                                continue
+                            raw_home, raw_away = 1 / home_odds, 1 / away_odds
+                            no_vig_home = raw_home / (raw_home + raw_away)
+                            comparison_rows.append({
+                                "Event": f"{away_name} at {home_name}",
+                                "Bookmaker": book.get("title", ""),
+                                "Home odds": home_odds,
+                                "Away odds": away_odds,
+                                "Elo home probability": round(model_p * 100, 1),
+                                "Market home probability (no-vig)": round(no_vig_home * 100, 1),
+                                "Model-market gap (pp)": round((model_p - no_vig_home) * 100, 1)
+                            })
+                    st.session_state["nba_odds_comparison"] = comparison_rows
+                    st.session_state["nba_odds_unmatched"] = unmatched_events
+                    if not comparison_rows:
+                        st.info("No comparable NBA moneyline prices were returned for this region. Try again later or select another region.")
+                except Exception as exc:
+                    st.error(f"Could not fetch or compare NBA odds: {exc}")
+            comparison_rows = st.session_state.get("nba_odds_comparison", [])
+            if comparison_rows:
+                st.dataframe(pd.DataFrame(comparison_rows), use_container_width=True, hide_index=True)
+                st.caption("No-vig market probability removes the two-way bookmaker margin. A positive gap only means the Elo estimate is higher than the market estimate; it is not evidence of positive expected value.")
+            unmatched = st.session_state.get("nba_odds_unmatched", [])
+            if unmatched:
+                st.caption("Events not matched to historical team codes: " + "; ".join(unmatched[:8]))
+
         st.subheader("Try a matchup using the learned ratings")
         p1, p2 = st.columns(2)
         home_pick = p1.selectbox("Home team", saved_teams, key="nba_elo_home")
