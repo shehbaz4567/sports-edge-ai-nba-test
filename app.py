@@ -135,20 +135,20 @@ with tab2:
             st.error("Enter both the event and selection before logging a paper bet.")
         else:
             stake_error = paper_stake_error(
-            stake2, max_bet,
-            summary["bankroll"] - summary["open_stakes"],
-            daily_cap - risk["today_exposure"],
-            halted=risk["halted"],
-        )
-        if stake_error:
-            st.error(stake_error)
-        elif not verified2:
-            st.error("Verify the price in FanDuel first.")
-        else:
-            data={"sport":sport2,"event":event2,"market":market2,"odds":odds2,"probability":prob2/100,"verified":verified2,"note":"Manual paper entry"}
-            add_bet(data, stake2)
-            st.success("Paper bet logged.")
-            st.rerun()
+                stake2, max_bet,
+                summary["bankroll"] - summary["open_stakes"],
+                None if daily_cap == 0 else daily_cap - risk["today_exposure"],
+                halted=risk["halted"],
+            )
+            if stake_error:
+                st.error(stake_error)
+            elif not verified2:
+                st.error("Verify the price in FanDuel first.")
+            else:
+                data={"sport":sport2,"event":event2,"market":market2,"odds":odds2,"probability":prob2/100,"verified":verified2,"note":"Manual paper entry"}
+                add_bet(data, stake2)
+                st.success("Paper bet logged.")
+                st.rerun()
 
 with tab3:
     st.subheader("Paper bet history")
