@@ -224,6 +224,36 @@ def test_restore_backup_only_into_empty_database(tmp_path, monkeypatch):
     assert storage.get_setting("daily_cap") == "3.0"
 
 
+def test_exported_backup_round_trips_bets_and_settings(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "roundtrip-source.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball",
+        "event": "Lakers vs Celtics",
+        "market": "Moneyline",
+        "odds": 2.0,
+        "probability": 0.55,
+        "verified": True,
+        "note": "round-trip check",
+    }
+    storage.add_bet(candidate, 1.0)
+    storage.set_setting("starting_bankroll", 100.0)
+    storage.set_setting("max_stake", 2.0)
+    backup = storage.export_backup()
+
+    monkeypatch.setattr(storage, "DB", tmp_path / "roundtrip-target.db")
+    storage.init_db()
+    result = storage.restore_backup(backup)
+    assert result == {"bets": 1, "settings": 2}
+    restored = storage.load_bets().iloc[0]
+    assert restored["event"] == "Lakers vs Celtics"
+    assert float(restored["stake"]) == 1.0
+    assert storage.get_setting("starting_bankroll") == "100.0"
+    assert storage.get_setting("max_stake") == "2.0"
+
+
 def test_restore_refuses_nonempty_database_without_changing_it(tmp_path, monkeypatch):
     import json
     import pytest
