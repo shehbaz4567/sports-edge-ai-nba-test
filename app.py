@@ -8,7 +8,7 @@ from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.datasets import load_nba_history, nba_team_code
-from sports_edge.props import validate_game_logs, evaluate_prop, project_prop, opponent_adjusted_projection
+from sports_edge.props import validate_game_logs, evaluate_prop, project_prop, opponent_adjusted_projection, estimate_prop_probability
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -544,8 +544,17 @@ with tab7:
                         prop_logs, selected_player, selected_stat,
                         projection["projection"], selected_opponent,
                     )
+                final_projection = (
+                    opponent_projection["projection"] if opponent_projection and opponent_projection["applied"]
+                    else projection["projection"]
+                )
+                probability = estimate_prop_probability(
+                    prop_logs, selected_player, selected_stat, prop_line,
+                    projection=final_projection,
+                )
                 st.session_state["prop_analysis"] = {
                     "result": result, "projection": projection,
+                    "probability": probability,
                     "opponent_projection": opponent_projection,
                     "player": selected_player, "stat": selected_stat,
                     "line": prop_line, "fd_over": fd_over, "fd_under": fd_under,
@@ -563,6 +572,12 @@ with tab7:
                 projection = analysis["projection"]
                 st.metric("Exploratory player projection", f'{projection["projection"]:.1f}')
                 st.caption(projection["method"] + ". " + projection["warning"])
+                probability = analysis["probability"]
+                p1, p2, p3 = st.columns(3)
+                p1.metric("Estimated OVER probability", f'{probability["over_probability"]:.1%}')
+                p2.metric("Estimated UNDER probability", f'{probability["under_probability"]:.1%}')
+                p3.metric("Estimated push probability", f'{probability["push_probability"]:.1%}')
+                st.caption(probability["method"] + " " + probability["warning"])
                 if analysis.get("opponent_projection"):
                     matchup = analysis["opponent_projection"]
                     st.metric("Opponent-adjusted exploratory projection", f'{matchup["projection"]:.1f}', f'{matchup["adjustment"]:+.1f} matchup adjustment')
@@ -582,18 +597,19 @@ with tab7:
                         ("Under", under_key, result["under_rate"]),
                     ]:
                         price = analysis[key]
-                        ev = None if rate is None else rate * price - 1
+                        model_probability = probability["over_probability"] if side == "Over" else probability["under_probability"]
+                        ev = None if model_probability is None else model_probability * price - 1
                         odds_rows.append({
                             "Sportsbook": book, "Selection": side, "Odds": f"{price:.2f}",
                             "Break-even": f"{1/price:.1%}",
                             "Historical hit rate": "—" if rate is None else f"{rate:.1%}",
-                            "Historical EV (not forecast)": "—" if ev is None else f"{ev:+.1%}",
+                            "Model-estimated EV (experimental)": "—" if ev is None else f"{ev:+.1%}",
                         })
                 st.dataframe(pd.DataFrame(odds_rows), use_container_width=True, hide_index=True)
                 st.caption(result["warning"])
                 st.caption(
                     "Enter the exact line and prices currently displayed in your own Alberta-eligible sportsbook apps. "
-                    "The comparison identifies the better displayed price only; it does not verify availability."
+                    "Model-estimated EV uses an uncalibrated normal approximation and is not evidence of a real betting edge. The comparison identifies the better displayed price only; it does not verify availability."
                 )
         except Exception as exc:
             st.error(f"Could not analyze this CSV: {exc}")
