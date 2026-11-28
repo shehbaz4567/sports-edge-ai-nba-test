@@ -182,6 +182,18 @@ def _max_drawdown(rows):
         largest = max(largest, peak - cumulative)
     return largest
 
+
+def _brier_score(rows):
+    """Mean squared probability error for settled binary outcomes (wins/losses only)."""
+    scores = []
+    for row in rows:
+        if row["result"] not in ("WIN", "LOSS"):
+            continue
+        probability = float(row["probability"])
+        outcome = 1.0 if row["result"] == "WIN" else 0.0
+        scores.append((probability - outcome) ** 2)
+    return (sum(scores) / len(scores)) if scores else None
+
 def performance_summary():
     """Summarize settled paper results; pushes are excluded from win rate."""
     with conn() as c:
@@ -198,6 +210,7 @@ def performance_summary():
     net_pnl = float(row["net_pnl"] or 0.0)
     with conn() as c:
         history = c.execute("SELECT pnl FROM bets WHERE result!='OPEN' ORDER BY settled_at, id").fetchall()
+        probability_rows = c.execute("SELECT probability, result FROM bets WHERE result IN ('WIN', 'LOSS')").fetchall()
     max_drawdown = _max_drawdown(history)
     return {
         "wins": int(row["wins"] or 0),
@@ -209,6 +222,7 @@ def performance_summary():
         "net_pnl": net_pnl,
         "roi": (net_pnl / settled_stakes) if settled_stakes else None,
         "max_drawdown": max_drawdown,
+        "brier_score": _brier_score(probability_rows),
     }
 
 
@@ -225,7 +239,11 @@ def performance_by_sport():
             FROM bets WHERE result!='OPEN' GROUP BY sport ORDER BY sport""").fetchall()
     with conn() as c:
         history = c.execute("SELECT sport, pnl FROM bets WHERE result!='OPEN' ORDER BY settled_at, id").fetchall()
+        probability_rows = c.execute("SELECT sport, probability, result FROM bets WHERE result IN ('WIN', 'LOSS')").fetchall()
     pnl_by_sport = {}
+    probabilities_by_sport = {}
+    for item in probability_rows:
+        probabilities_by_sport.setdefault(item["sport"], []).append(item)
     for item in history:
         pnl_by_sport.setdefault(item["sport"], []).append(item)
     result = []
@@ -243,5 +261,6 @@ def performance_by_sport():
             "Net P/L (CAD)": pnl,
             "ROI": (pnl / stakes) if stakes else None,
             "Max drawdown (CAD)": _max_drawdown(pnl_by_sport.get(row["sport"], [])),
+            "Brier score": _brier_score(probabilities_by_sport.get(row["sport"], [])),
         })
     return result
