@@ -27,6 +27,10 @@ def init_db():
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
         )""")
+        # Safe additive migration for databases created by earlier app versions.
+        bet_columns = {row["name"] for row in c.execute("PRAGMA table_info(bets)").fetchall()}
+        if "settled_at" not in bet_columns:
+            c.execute("ALTER TABLE bets ADD COLUMN settled_at TEXT")
 
 def get_setting(key, default=None):
     """Read a small persistent app setting from the SQLite database."""
@@ -94,8 +98,8 @@ def update_result(bet_id, result):
             -row["stake"] if result == "LOSS" else 0.0
         )
         cursor = c.execute(
-            "UPDATE bets SET result=?,pnl=? WHERE id=? AND result='OPEN'",
-            (result, pnl, bet_id),
+            "UPDATE bets SET result=?,pnl=?,settled_at=? WHERE id=? AND result='OPEN'",
+            (result, pnl, datetime.now(timezone.utc).isoformat(), bet_id),
         )
         return cursor.rowcount == 1
 
