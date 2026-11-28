@@ -137,9 +137,12 @@ with tab3:
             selected = st.selectbox("Open bet", list(choices.keys()))
             outcome = st.radio("Outcome", ["WIN", "LOSS", "PUSH"], horizontal=True)
             if st.button("Settle selected paper bet"):
-                update_result(choices[selected], outcome)
-                st.success("Paper bet settled.")
-                st.rerun()
+                settled = update_result(choices[selected], outcome)
+                if settled:
+                    st.success("Paper bet settled.")
+                    st.rerun()
+                else:
+                    st.warning("This bet was already settled or no longer exists. Refresh the history before trying again.")
 
 with tab4:
     st.subheader("Deployment and data connections")
