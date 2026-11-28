@@ -90,6 +90,16 @@ def test_holdout_applies_offseason_regression_before_test_season():
     assert regressed["offseason_carryover"] == 0.0
 
 
+
+def test_full_backtest_applies_regression_between_seasons():
+    games = pd.DataFrame([
+        {"season": 2024, "date": "2024-01-01", "home_team": "A", "away_team": "B", "home_score": 120, "away_score": 80, "neutral": False},
+        {"season": 2025, "date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90, "neutral": False},
+    ])
+    regressed = backtest_games(games, offseason_carryover=0.0)
+    retained = backtest_games(games, offseason_carryover=1.0)
+    assert regressed["predictions"].iloc[1]["home_rating_pre_game"] < retained["predictions"].iloc[1]["home_rating_pre_game"]
+
 def test_offseason_regression_rejects_invalid_carryover():
     import pytest
     from sports_edge.elo import regress_ratings_to_mean
