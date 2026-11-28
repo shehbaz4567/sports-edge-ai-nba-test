@@ -119,6 +119,60 @@ def opponent_adjusted_projection(
     }
 
 
+def estimate_prop_probability(
+    game_logs: pd.DataFrame,
+    player: str,
+    stat: str,
+    line: float,
+    projection: float | None = None,
+    min_games: int = 8,
+) -> dict:
+    """Experimental normal-approximation probability, conditional on no push."""
+    data = validate_game_logs(game_logs)
+    rows = data[
+        data["player"].str.casefold().eq(player.strip().casefold())
+        & data["stat"].str.casefold().eq(stat.strip().casefold())
+    ]
+    if len(rows) < min_games:
+        raise ValueError(f"Only {len(rows)} game logs found; at least {min_games} are required.")
+    values = rows["value"].astype(float)
+    mean = float(values.mean()) if projection is None else float(projection)
+    std_dev = float(values.std(ddof=1))
+    line = float(line)
+    if not all(math.isfinite(x) for x in (mean, std_dev, line)):
+        raise ValueError("Projection, line and standard deviation must be finite.")
+    if std_dev <= 0:
+        raise ValueError("A positive historical standard deviation is required to estimate probability.")
+
+    def cdf(x):
+        return 0.5 * (1 + math.erf((x - mean) / (std_dev * math.sqrt(2))))
+
+    # Integer lines can push; apply a half-unit continuity correction.
+    if line.is_integer():
+        under_raw = cdf(line - 0.5)
+        over_raw = 1 - cdf(line + 0.5)
+        push_raw = max(0.0, 1 - under_raw - over_raw)
+    else:
+        over_raw = 1 - cdf(line)
+        under_raw = cdf(line)
+        push_raw = 0.0
+    decided = over_raw + under_raw
+    over_probability = over_raw / decided if decided else None
+    under_probability = under_raw / decided if decided else None
+    return {
+        "over_probability": over_probability,
+        "under_probability": under_probability,
+        "push_probability": push_raw,
+        "projection": mean,
+        "standard_deviation": std_dev,
+        "games": int(len(values)),
+        "over_fair_odds": None if not over_probability else 1 / over_probability,
+        "under_fair_odds": None if not under_probability else 1 / under_probability,
+        "method": "Normal approximation using historical sample standard deviation; integer lines use a half-unit continuity correction.",
+        "warning": "Experimental, uncalibrated estimate. Assumes a normal distribution and stable player role/variance; it does not model injuries, minutes uncertainty, opponent defense or game context. Do not treat estimated EV as proven edge.",
+    }
+
+
 def evaluate_prop(
     game_logs: pd.DataFrame,
     player: str,
