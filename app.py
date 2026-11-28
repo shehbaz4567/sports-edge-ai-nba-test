@@ -222,7 +222,13 @@ with tab3:
                 st.markdown("**Cumulative settled paper P/L**")
                 st.line_chart(chart_data)
                 st.caption("Chronological net profit/loss from settled paper bets, displayed in Edmonton time. This is not a forecast.")
-        st.dataframe(bets, use_container_width=True, hide_index=True)
+        display_bets = bets.copy()
+        if "settled_at" in display_bets.columns:
+            settled_utc = pd.to_datetime(display_bets["settled_at"], utc=True, errors="coerce")
+            display_bets["Settled (Edmonton)"] = settled_utc.dt.tz_convert("America/Edmonton").dt.strftime("%Y-%m-%d %H:%M").fillna("—")
+            display_bets = display_bets.drop(columns=["settled_at"])
+        st.dataframe(display_bets, use_container_width=True, hide_index=True)
+        st.caption("Settlement times are shown in Edmonton local time. CSV and JSON backups retain the original UTC timestamp.")
         st.download_button(
             "Download paper bet history (CSV)",
             data=bets.to_csv(index=False).encode("utf-8"),
