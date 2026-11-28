@@ -1,0 +1,66 @@
+import pandas as pd
+
+from sports_edge.elo import backtest_games, predict_matchup, update_ratings, win_probability
+
+
+def test_equal_teams_home_advantage_gives_home_edge():
+    assert win_probability(1500, 1500) > 0.5
+
+
+def test_neutral_site_removes_home_advantage():
+    assert win_probability(1500, 1500, neutral_site=True) == 0.5
+
+
+def test_update_moves_winner_up_and_loser_down():
+    home, away = update_ratings(1500, 1500, 110, 100)
+    assert home > 1500
+    assert away < 1500
+
+
+def test_prediction_uses_supplied_ratings():
+    p = predict_matchup("A", "B", {"A": 1600, "B": 1400})
+    assert p["home_win_probability"] > 0.8
+
+
+def test_backtest_predicts_before_updating_and_uses_neutral_flag():
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90, "neutral": True},
+        {"date": "2025-01-02", "home_team": "B", "away_team": "A", "home_score": 90, "away_score": 100, "neutral": False},
+    ])
+    result = backtest_games(games)
+    assert result["games_tested"] == 2
+    assert result["predictions"].iloc[0]["home_rating_pre_game"] == 1500
+    assert result["predictions"].iloc[0]["home_win_probability"] == 0.5
+    assert result["brier_score"] >= 0
+
+
+def test_holdout_keeps_test_predictions_chronological():
+    from sports_edge.elo import backtest_holdout
+
+    games = pd.DataFrame([
+        {"season": 2024, "date": "2024-01-01", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90, "neutral": False},
+        {"season": 2025, "date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90, "neutral": False},
+        {"season": 2025, "date": "2025-01-02", "home_team": "B", "away_team": "A", "home_score": 90, "away_score": 100, "neutral": False},
+    ])
+    result = backtest_holdout(games, test_season=2025)
+    assert result["training_games"] == 1
+    assert result["games_tested"] == 2
+    assert result["predictions"].iloc[0]["home_win_probability"] > 0.5
+
+
+def test_dataset_loader_keeps_season_for_holdout_split(monkeypatch):
+    from sports_edge import datasets
+
+    class FakeResponse:
+        content = (
+            b"date,season,home_team,away_team,home_pts,away_pts,neutral\n"
+            b"2024-01-01,2024,A,B,100,90,0\n"
+        )
+
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr(datasets.requests, "get", lambda *args, **kwargs: FakeResponse())
+    games = datasets.load_nba_history()
+    assert "season" in games.columns
+    assert int(games.iloc[0]["season"]) == 2024
