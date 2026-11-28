@@ -8,7 +8,7 @@ from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.datasets import load_nba_history, nba_team_code
-from sports_edge.props import validate_game_logs, evaluate_prop
+from sports_edge.props import validate_game_logs, evaluate_prop, project_prop
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -519,13 +519,23 @@ with tab7:
             y1, y2 = st.columns(2)
             b365_over = y1.number_input("bet365 OVER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
             b365_under = y2.number_input("bet365 UNDER odds (decimal)", min_value=1.01, value=1.91, step=0.01)
+            expected_minutes = None
+            if "minutes" in prop_logs.columns:
+                expected_minutes = st.number_input(
+                    "Expected minutes (optional)", min_value=1.0, value=30.0, step=0.5,
+                    help="Uses historical per-minute production scaled to this minutes estimate. Enter a realistic projection, not a guaranteed playing time."
+                )
             if st.button("Analyze player prop", type="primary", key="analyze_player_prop"):
                 result = evaluate_prop(
                     prop_logs, selected_player, selected_stat, prop_line,
                     over_odds=None, under_odds=None,
                 )
+                projection = project_prop(
+                    prop_logs, selected_player, selected_stat, expected_minutes=expected_minutes
+                )
                 st.session_state["prop_analysis"] = {
-                    "result": result, "player": selected_player, "stat": selected_stat,
+                    "result": result, "projection": projection,
+                    "player": selected_player, "stat": selected_stat,
                     "line": prop_line, "fd_over": fd_over, "fd_under": fd_under,
                     "b365_over": b365_over, "b365_under": b365_under,
                 }
@@ -538,6 +548,9 @@ with tab7:
                 m3.metric("Last 5 average", f'{result["last_5_mean"]:.1f}', f'{result["recent_vs_season"]:+.1f} vs season')
                 m4.metric("Recency-weighted average", f'{result["recency_weighted_mean"]:.1f}')
                 st.caption(f'Median: {result["median"]:.1f} | Last 10 average: {result["last_10_mean"]:.1f} | Pushes: {result["push_count"]}')
+                projection = analysis["projection"]
+                st.metric("Exploratory player projection", f'{projection["projection"]:.1f}')
+                st.caption(projection["method"] + ". " + projection["warning"])
                 st.markdown("**Historical results against this line**")
                 over_pct = "—" if result["over_rate"] is None else f'{result["over_rate"]:.1%}'
                 under_pct = "—" if result["under_rate"] is None else f'{result["under_rate"]:.1%}'
