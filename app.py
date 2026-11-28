@@ -8,7 +8,7 @@ from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.datasets import load_nba_history, nba_team_code
-from sports_edge.props import validate_game_logs, evaluate_prop, project_prop
+from sports_edge.props import validate_game_logs, evaluate_prop, project_prop, opponent_adjusted_projection
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -525,6 +525,11 @@ with tab7:
                     "Expected minutes (optional)", min_value=1.0, value=30.0, step=0.5,
                     help="Uses historical per-minute production scaled to this minutes estimate. Enter a realistic projection, not a guaranteed playing time."
                 )
+            selected_opponent = None
+            if "opponent" in prop_logs.columns:
+                opponents = sorted(prop_logs["opponent"].dropna().astype(str).unique().tolist())
+                if opponents:
+                    selected_opponent = st.selectbox("Opponent (optional historical split)", opponents, key="prop_opponent")
             if st.button("Analyze player prop", type="primary", key="analyze_player_prop"):
                 result = evaluate_prop(
                     prop_logs, selected_player, selected_stat, prop_line,
@@ -533,8 +538,15 @@ with tab7:
                 projection = project_prop(
                     prop_logs, selected_player, selected_stat, expected_minutes=expected_minutes
                 )
+                opponent_projection = None
+                if selected_opponent:
+                    opponent_projection = opponent_adjusted_projection(
+                        prop_logs, selected_player, selected_stat,
+                        projection["projection"], selected_opponent,
+                    )
                 st.session_state["prop_analysis"] = {
                     "result": result, "projection": projection,
+                    "opponent_projection": opponent_projection,
                     "player": selected_player, "stat": selected_stat,
                     "line": prop_line, "fd_over": fd_over, "fd_under": fd_under,
                     "b365_over": b365_over, "b365_under": b365_under,
@@ -551,6 +563,10 @@ with tab7:
                 projection = analysis["projection"]
                 st.metric("Exploratory player projection", f'{projection["projection"]:.1f}')
                 st.caption(projection["method"] + ". " + projection["warning"])
+                if analysis.get("opponent_projection"):
+                    matchup = analysis["opponent_projection"]
+                    st.metric("Opponent-adjusted exploratory projection", f'{matchup["projection"]:.1f}', f'{matchup["adjustment"]:+.1f} matchup adjustment')
+                    st.caption(matchup["note"])
                 st.markdown("**Historical results against this line**")
                 over_pct = "—" if result["over_rate"] is None else f'{result["over_rate"]:.1%}'
                 under_pct = "—" if result["under_rate"] is None else f'{result["under_rate"]:.1%}'
