@@ -34,3 +34,31 @@ def test_kelly_fraction_is_zero_when_there_is_no_edge():
 
 def test_kelly_fraction_is_positive_for_positive_edge():
     assert kelly_fraction(2.0, 0.6) == pytest.approx(0.2)
+
+
+from sports_edge.core import paper_stake_error
+
+
+def test_paper_stake_allows_stake_within_all_limits():
+    assert paper_stake_error(1.0, 2.0, 10.0, 3.0) is None
+
+
+def test_paper_stake_blocks_when_risk_stop_is_active():
+    assert "Risk stop" in paper_stake_error(1.0, 2.0, 10.0, 3.0, halted=True)
+
+
+def test_paper_stake_blocks_above_per_bet_limit():
+    assert "per-bet limit" in paper_stake_error(2.5, 2.0, 10.0, 3.0)
+
+
+def test_paper_stake_blocks_above_available_bankroll():
+    assert "available paper bankroll" in paper_stake_error(2.0, 3.0, 1.0, 3.0)
+
+
+def test_paper_stake_blocks_above_remaining_daily_cap():
+    assert "daily exposure cap" in paper_stake_error(2.0, 3.0, 5.0, 1.0)
+
+
+def test_paper_stake_blocks_zero_and_non_finite_values():
+    assert "greater than zero" in paper_stake_error(0.0, 3.0, 5.0, 5.0)
+    assert "finite numbers" in paper_stake_error(float("nan"), 3.0, 5.0, 5.0)
