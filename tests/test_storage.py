@@ -450,3 +450,30 @@ def test_database_backend_reports_sqlite_by_default(monkeypatch):
 def test_database_backend_reports_postgres_without_exposing_url(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@host/db")
     assert storage.database_backend() == "PostgreSQL"
+
+
+
+def test_conn_uses_postgres_driver_when_database_url_is_configured(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    calls = {}
+    class FakeConnection:
+        pass
+
+    def fake_connect(url, row_factory=None):
+        calls["url"] = url
+        calls["row_factory"] = row_factory
+        return FakeConnection()
+
+    fake_psycopg = SimpleNamespace(connect=fake_connect)
+    fake_rows = SimpleNamespace(dict_row=object())
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example/db")
+    monkeypatch.setitem(sys.modules, "psycopg", fake_psycopg)
+    monkeypatch.setitem(sys.modules, "psycopg.rows", fake_rows)
+
+    connection = storage.conn()
+
+    assert isinstance(connection, storage._PostgresConnection)
+    assert calls["url"] == "postgresql://example/db"
+    assert calls["row_factory"] is fake_rows.dict_row
