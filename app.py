@@ -55,8 +55,11 @@ with tab1:
         note = st.text_input("Notes (injuries, lineup, surface, goalie, etc.)")
         submitted = st.form_submit_button("Evaluate opportunity", type="primary")
     if submitted:
-        result = evaluate_candidate(odds, probability/100, min_edge/100)
-        st.session_state["candidate"] = {"sport":sport,"event":event,"market":market,"odds":odds,"probability":probability/100,"verified":verified,"note":note,"result":result}
+        if not event.strip() or not market.strip():
+            st.error("Enter both the event and market before evaluating.")
+        else:
+            result = evaluate_candidate(odds, probability/100, min_edge/100)
+            st.session_state["candidate"] = {"sport":sport,"event":event,"market":market,"odds":odds,"probability":probability/100,"verified":verified,"note":note,"result":result}
     cand = st.session_state.get("candidate")
     if cand:
         r = cand["result"]
@@ -101,7 +104,10 @@ with tab2:
         verified2 = st.checkbox("FanDuel price manually verified", key="verified2")
         go = st.form_submit_button("Log paper bet")
     if go:
-        stake_error = paper_stake_error(
+        if not event2.strip() or not market2.strip():
+            st.error("Enter both the event and selection before logging a paper bet.")
+        else:
+            stake_error = paper_stake_error(
             stake2, max_bet,
             summary["bankroll"] - summary["open_stakes"],
             daily_cap - risk["today_exposure"],
