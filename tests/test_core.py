@@ -62,3 +62,7 @@ def test_paper_stake_blocks_above_remaining_daily_cap():
 def test_paper_stake_blocks_zero_and_non_finite_values():
     assert "greater than zero" in paper_stake_error(0.0, 3.0, 5.0, 5.0)
     assert "finite numbers" in paper_stake_error(float("nan"), 3.0, 5.0, 5.0)
+
+
+def test_paper_stake_rejects_infinite_limits():
+    assert "finite numbers" in paper_stake_error(1.0, float("inf"), 5.0, 5.0)
