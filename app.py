@@ -268,6 +268,8 @@ with tab3:
 
 with tab4:
     st.subheader("Deployment and data connections")
+    st.error("Important: this test app uses SQLite on Streamlit Community Cloud. Its local filesystem is not persistent; a restart or redeploy can erase the paper ledger and saved settings. Download a private JSON backup from Bet History before relying on any recorded data.")
+    st.warning("This test repository is public. The app password is only a lightweight access gate, not strong authentication. Do not store sensitive information or share the password.")
     st.markdown("""
 **Included in this MVP**
 - Seven-sport manual opportunity evaluation.
