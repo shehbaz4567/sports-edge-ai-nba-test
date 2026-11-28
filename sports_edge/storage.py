@@ -251,6 +251,7 @@ def performance_summary():
         "roi": (net_pnl / settled_stakes) if settled_stakes else None,
         "max_drawdown": max_drawdown,
         "brier_score": _brier_score(probability_rows),
+        "calibration_bets": len(probability_rows),
     }
 
 
@@ -290,5 +291,6 @@ def performance_by_sport():
             "ROI": (pnl / stakes) if stakes else None,
             "Max drawdown (CAD)": _max_drawdown(pnl_by_sport.get(row["sport"], [])),
             "Brier score": _brier_score(probabilities_by_sport.get(row["sport"], [])),
+            "Calibration bets": len(probabilities_by_sport.get(row["sport"], [])),
         })
     return result
