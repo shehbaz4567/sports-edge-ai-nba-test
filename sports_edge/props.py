@@ -82,6 +82,43 @@ def project_prop(
     }
 
 
+def opponent_adjusted_projection(
+    game_logs: pd.DataFrame,
+    player: str,
+    stat: str,
+    base_projection: float,
+    opponent: str,
+    min_opponent_games: int = 3,
+) -> dict:
+    """Apply a deliberately conservative, sample-shrunk player-vs-opponent adjustment."""
+    data = validate_game_logs(game_logs)
+    if "opponent" not in data.columns:
+        raise ValueError("Opponent adjustment requires an opponent column in the CSV.")
+    rows = data[
+        data["player"].str.casefold().eq(player.strip().casefold())
+        & data["stat"].str.casefold().eq(stat.strip().casefold())
+    ]
+    matchup = rows[rows["opponent"].astype(str).str.strip().str.casefold().eq(opponent.strip().casefold())]
+    if len(matchup) < min_opponent_games:
+        return {
+            "projection": float(base_projection),
+            "opponent_games": int(len(matchup)),
+            "adjustment": 0.0,
+            "applied": False,
+            "note": f"Only {len(matchup)} games versus {opponent}; at least {min_opponent_games} required. Base projection unchanged.",
+        }
+    matchup_mean = float(matchup["value"].mean())
+    sample_weight = len(matchup) / (len(matchup) + 8)
+    adjustment = (matchup_mean - float(rows["value"].mean())) * sample_weight * 0.35
+    return {
+        "projection": float(base_projection) + adjustment,
+        "opponent_games": int(len(matchup)),
+        "adjustment": adjustment,
+        "applied": True,
+        "note": "Small, sample-shrunk historical opponent adjustment (35% maximum blend); not a causal matchup model.",
+    }
+
+
 def evaluate_prop(
     game_logs: pd.DataFrame,
     player: str,
