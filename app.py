@@ -100,6 +100,7 @@ p1.metric("Win rate (decided bets)", "—" if performance["win_rate"] is None el
 p2.metric("Paper ROI", "—" if performance["roi"] is None else f"{performance['roi'] * 100:+.1f}%")
 p3.metric("W / L / Push", f"{performance['wins']} / {performance['losses']} / {performance['pushes']}")
 p4.metric("Max historical drawdown", f"${performance['max_drawdown']:.2f}")
+p5.metric("Brier score", "—" if performance["brier_score"] is None else f"{performance['brier_score']:.3f}")
 st.caption("Performance uses settled paper bets only. Win rate and Brier score exclude pushes and open bets; ROI is net settled profit/loss divided by settled stakes. Lower Brier scores are better (0 is perfect); small samples are unreliable. Historical paper results do not predict future performance.")
 sport_performance = performance_by_sport()
 if sport_performance:
