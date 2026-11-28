@@ -3,7 +3,7 @@ import hmac
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
-from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting
+from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
@@ -187,6 +187,13 @@ with tab2:
 with tab3:
     st.subheader("Paper bet history")
     bets = load_bets()
+    st.download_button(
+        "Download full backup (JSON)",
+        data=export_backup().encode("utf-8"),
+        file_name="sports-edge-backup.json",
+        mime="application/json",
+        help="Includes paper bets and saved risk settings. Store this file somewhere private.",
+    )
     if bets.empty:
         st.write("No paper bets logged yet.")
     else:
@@ -196,7 +203,7 @@ with tab3:
             data=bets.to_csv(index=False).encode("utf-8"),
             file_name="sports-edge-paper-bets.csv",
             mime="text/csv",
-            help="Keep a backup of your paper-trading ledger outside the app.",
+            help="Download a spreadsheet-friendly copy of your paper-trading ledger.",
         )
         st.markdown("**Settle an open paper bet**")
         open_bets = bets[bets["result"] == "OPEN"]
