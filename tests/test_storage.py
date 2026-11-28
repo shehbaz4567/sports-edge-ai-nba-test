@@ -412,3 +412,30 @@ def test_postgres_connection_adapter_translates_placeholders():
     assert result == "cursor"
     assert raw.sql == "SELECT * FROM bets WHERE id=%s"
     assert raw.parameters == (7,)
+
+
+
+def test_database_url_reads_streamlit_secret_when_env_is_unset(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setitem(
+        sys.modules,
+        "streamlit",
+        SimpleNamespace(secrets={"DATABASE_URL": "postgresql://secret-host/db"}),
+    )
+    assert storage._database_url() == "postgresql://secret-host/db"
+
+
+def test_database_url_environment_variable_takes_precedence(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://env-host/db")
+    monkeypatch.setitem(
+        sys.modules,
+        "streamlit",
+        SimpleNamespace(secrets={"DATABASE_URL": "postgresql://secret-host/db"}),
+    )
+    assert storage._database_url() == "postgresql://env-host/db"
