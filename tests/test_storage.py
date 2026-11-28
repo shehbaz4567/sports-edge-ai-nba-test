@@ -439,3 +439,14 @@ def test_database_url_environment_variable_takes_precedence(monkeypatch):
         SimpleNamespace(secrets={"DATABASE_URL": "postgresql://secret-host/db"}),
     )
     assert storage._database_url() == "postgresql://env-host/db"
+
+
+
+def test_database_backend_reports_sqlite_by_default(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert storage.database_backend() == "SQLite"
+
+
+def test_database_backend_reports_postgres_without_exposing_url(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@host/db")
+    assert storage.database_backend() == "PostgreSQL"
