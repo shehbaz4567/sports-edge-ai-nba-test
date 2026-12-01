@@ -73,10 +73,18 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
                         or not market["key"].strip()
                     ):
                         raise RuntimeError("Odds provider returned malformed market data.")
-                    for outcome in market.get("outcomes", []):
+                    outcomes = market.get("outcomes", [])
+                    if len(outcomes) < 2:
+                        raise RuntimeError("Odds provider returned an incomplete market.")
+                    outcome_names = set()
+                    for outcome in outcomes:
                         if not isinstance(outcome, dict):
                             raise RuntimeError("Odds provider returned malformed outcome data.")
                         name, price = outcome.get("name"), outcome.get("price")
+                        if isinstance(name, str) and name.strip().casefold() in outcome_names:
+                            raise RuntimeError("Odds provider returned duplicate market outcomes.")
+                        if isinstance(name, str) and name.strip():
+                            outcome_names.add(name.strip().casefold())
                         if not isinstance(name, str) or not name.strip() or isinstance(price, bool):
                             raise RuntimeError("Odds provider returned malformed outcome data.")
                         try:
