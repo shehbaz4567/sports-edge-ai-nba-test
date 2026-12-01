@@ -30,9 +30,14 @@ def test_feature_evaluation_trains_only_on_earlier_seasons():
     result = evaluate_feature_model(games, test_season=2025)
     assert result["training_games"] >= 100
     assert result["test_games"] > 0
-    assert set(result["baseline"]) == {"accuracy", "brier_score", "log_loss"}
-    assert set(result["feature_model"]) == {"accuracy", "brier_score", "log_loss"}
+    assert set(result["baseline"]) == {"accuracy", "brier_score", "log_loss", "expected_calibration_error"}
+    assert set(result["feature_model"]) == {"accuracy", "brier_score", "log_loss", "expected_calibration_error"}
+    assert set(result["calibration"]["model"]) == {"Elo", "Feature model"}
+    assert result["calibration"]["games"].sum() == result["test_games"] * 2
     assert len(result["predictions"]) == result["test_games"]
+    assert set(result["calibration"]["model"]) == {"Elo", "Feature model"}
+    assert result["calibration"]["games"].sum() == result["test_games"] * 2
+    assert 0.0 <= result["feature_model"]["expected_calibration_error"] <= 1.0
     assert result["method"].startswith("Coefficients and scaling fit on earlier seasons only")
 
 
