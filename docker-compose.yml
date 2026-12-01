@@ -5,6 +5,8 @@ services:
       - "8501:8501"
     restart: unless-stopped
     environment:
+      - APP_PASSWORD=${APP_PASSWORD:-}
+      - DATABASE_URL=${DATABASE_URL:-}
       - ODDS_API_KEY=${ODDS_API_KEY:-}
       - NTFY_TOPIC=${NTFY_TOPIC:-}
     volumes:
