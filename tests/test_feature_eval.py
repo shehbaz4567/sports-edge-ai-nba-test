@@ -326,3 +326,18 @@ def test_date_bootstrap_rejects_invalid_calendar_dates():
     })
     with pytest.raises(ValueError, match="valid calendar dates"):
         _paired_date_bootstrap(predictions)
+
+
+
+def test_date_bootstrap_is_reproducible_for_fixed_seed():
+    from sports_edge.feature_eval import _paired_date_bootstrap
+
+    predictions = pd.DataFrame({
+        "date": [f"2025-02-{day:02d}" for day in range(1, 16)],
+        "actual_home_win": [0, 1, 1, 0, 1] * 3,
+        "baseline_probability": [0.42, 0.58, 0.53, 0.47, 0.61] * 3,
+        "feature_model_probability": [0.48, 0.62, 0.49, 0.51, 0.57] * 3,
+    })
+    first = _paired_date_bootstrap(predictions, iterations=300, seed=123)
+    second = _paired_date_bootstrap(predictions, iterations=300, seed=123)
+    assert first == second
