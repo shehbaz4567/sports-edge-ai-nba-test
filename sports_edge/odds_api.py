@@ -1,6 +1,7 @@
 """Starter adapter for The Odds API. Does not guarantee FanDuel Canada markets."""
 import os
 import math
+from datetime import datetime
 import requests
 
 BASE = "https://api.the-odds-api.com/v4"
@@ -43,6 +44,14 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
         for event in payload:
             if not all(isinstance(event.get(field), str) and event[field].strip() for field in ("id", "home_team", "away_team", "commence_time")):
                 raise RuntimeError("Odds provider returned an event with missing or invalid identifiers.")
+            if event["home_team"].strip().casefold() == event["away_team"].strip().casefold():
+                raise RuntimeError("Odds provider returned an event with duplicate teams.")
+            try:
+                start_time = datetime.fromisoformat(event["commence_time"].replace("Z", "+00:00"))
+            except ValueError:
+                raise RuntimeError("Odds provider returned an event with an invalid start time.") from None
+            if start_time.tzinfo is None or start_time.utcoffset() is None:
+                raise RuntimeError("Odds provider returned an event with a timezone-free start time.")
             bookmakers = event.get("bookmakers", [])
             if not isinstance(bookmakers, list):
                 raise RuntimeError("Odds provider returned malformed bookmaker data.")
