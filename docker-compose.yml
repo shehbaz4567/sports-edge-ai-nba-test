@@ -8,6 +8,7 @@ services:
       - APP_PASSWORD=${APP_PASSWORD:-}
       - DATABASE_URL=${DATABASE_URL:-}
       - ODDS_API_KEY=${ODDS_API_KEY:-}
+      - NBA_DATA_API_KEY=${NBA_DATA_API_KEY:-}
       - NTFY_TOPIC=${NTFY_TOPIC:-}
     volumes:
       - sports_edge_data:/app/data
