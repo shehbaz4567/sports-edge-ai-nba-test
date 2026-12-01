@@ -52,6 +52,26 @@ def _fit_logistic(x: np.ndarray, y: np.ndarray, ridge: float = 1.0,
         raise ValueError("ridge must be a finite nonnegative number.")
     if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
         raise ValueError("max_iter must be a positive integer.")
+    x_array = np.asarray(x)
+    y_array = np.asarray(y)
+    if x_array.ndim != 2 or x_array.shape[0] == 0 or x_array.shape[1] == 0:
+        raise ValueError("x must be a nonempty two-dimensional feature matrix.")
+    if y_array.ndim != 1 or len(y_array) != x_array.shape[0]:
+        raise ValueError("y must be a one-dimensional outcome array matching x.")
+    if x_array.dtype.kind == "b" or y_array.dtype.kind == "b":
+        raise ValueError("Feature values and outcomes must be numeric, not boolean.")
+    try:
+        x_array = x_array.astype(float)
+        y_array = y_array.astype(float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Feature values and outcomes must be numeric.") from exc
+    if not np.isfinite(x_array).all():
+        raise ValueError("Feature values must all be finite.")
+    if not np.isfinite(y_array).all() or not np.isin(y_array, [0.0, 1.0]).all():
+        raise ValueError("Outcomes must be finite binary values (0 or 1).")
+    if len(np.unique(y_array)) < 2:
+        raise ValueError("Training outcomes must contain both classes.")
+    x, y = x_array, y_array
     design = np.column_stack([np.ones(len(x)), x])
     beta = np.zeros(design.shape[1], dtype=float)
     penalty = np.eye(design.shape[1]) * ridge
