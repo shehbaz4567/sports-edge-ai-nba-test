@@ -51,3 +51,15 @@ def test_rejects_invalid_window_and_bad_scores():
     games["home_score"] = 100
     with pytest.raises(ValueError):
         add_team_form_features(games, window=0)
+
+
+def test_same_day_results_do_not_leak_between_games():
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 110, "away_score": 100},
+        {"date": "2025-01-01", "home_team": "C", "away_team": "A", "home_score": 90, "away_score": 100},
+        {"date": "2025-01-02", "home_team": "A", "away_team": "D", "home_score": 100, "away_score": 95},
+    ])
+    result = add_team_form_features(games)
+    assert result.iloc[1]["away_recent_games"] == 0
+    assert result.iloc[2]["home_recent_games"] == 2
+    assert result.iloc[2]["home_recent_win_rate"] == 1.0
