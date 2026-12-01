@@ -267,3 +267,15 @@ def test_win_probability_rejects_nonfinite_ratings_and_invalid_home_advantage():
     ):
         with pytest.raises(ValueError):
             win_probability(*args)
+
+
+
+def test_offseason_regression_rejects_invalid_ratings_and_carryover():
+    from sports_edge.elo import regress_ratings_to_mean
+
+    for carryover in (True, float("nan"), float("inf"), -0.1, 1.1):
+        with pytest.raises(ValueError):
+            regress_ratings_to_mean({"A": 1600.0}, carryover)
+    for rating in (float("nan"), float("inf"), True):
+        with pytest.raises(ValueError):
+            regress_ratings_to_mean({"A": rating}, 0.75)
