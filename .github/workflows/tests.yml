@@ -19,4 +19,29 @@ jobs:
       - run: python -m compileall -q app.py sports_edge tests
       - run: docker compose config --quiet
       - run: docker build --tag sports-edge-ai:test .
+      - name: Smoke-test the built container
+        run: |
+          docker run --detach --name sports-edge-ai-smoke -p 8501:8501 -e APP_PASSWORD=ci-test sports-edge-ai:test
+          python - <<'PY'
+          import time
+          import urllib.error
+          import urllib.request
+
+          url = "http://127.0.0.1:8501/_stcore/health"
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen(url, timeout=3) as response:
+                      if response.status == 200:
+                          print("Streamlit health endpoint returned HTTP 200.")
+                          break
+              except (urllib.error.URLError, TimeoutError):
+                  if attempt == 29:
+                      raise
+                  time.sleep(2)
+          else:
+              raise SystemExit("Container did not become healthy.")
+          PY
+      - name: Remove smoke-test container
+        if: always()
+        run: docker rm --force sports-edge-ai-smoke || true
       - run: python -m pytest -q
