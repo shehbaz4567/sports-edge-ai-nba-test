@@ -201,8 +201,8 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
     data = data[data["home_team"] != data["away_team"]].sort_values("date", kind="stable")
     data = add_team_rest_features(data)
     data = add_team_form_features(data)
-    training = data[data["season"] < test_season]
-    testing = data[data["season"] == test_season]
+    training = data[data["season"] < test_season].copy()
+    testing = data[data["season"] == test_season].copy()
     if training.empty or testing.empty:
         raise ValueError(f"Need both earlier training seasons and season {test_season} test games.")
 
