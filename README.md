@@ -6,6 +6,8 @@ A multi-sport opportunity evaluation dashboard with paper-bet tracking and conse
 - Paper trading only. No real-money execution or sportsbook account access.
 - FanDuel prices must be manually checked in the user's own eligible FanDuel Canada account.
 - An initial NBA Elo baseline and chronological backtest are included. It requires historical game results supplied as CSV and is not yet validated for betting decisions.
+- The NBA odds lab validates complete two-outcome moneyline quotes, calculates no-vig probabilities and overround, compares model probability with market probability, and reports model EV separately.
+- When multiple bookmakers return prices for the same event, the dashboard reports median no-vig market probability, the observed quote range, and the best listed price on each side. Best prices may come from different bookmakers and are not guaranteed executable.
 - No profit is guaranteed. A positive expected value is only meaningful if the probability estimate is calibrated. The minimum-edge filter compares the estimated win probability with the odds' break-even probability; expected value is reported separately.
 - Do not store sportsbook passwords, cookies, payment details or account credentials here.
 
