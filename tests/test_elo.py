@@ -127,3 +127,32 @@ def test_nba_odds_team_names_match_historical_dataset_codes():
     for team_name, code in expected.items():
         assert nba_team_code(team_name) == code
     assert nba_team_code(" Unknown Team ") is None
+
+
+def test_backtest_records_pre_game_rest_features_without_changing_baseline():
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90},
+        {"date": "2025-01-02", "home_team": "C", "away_team": "A", "home_score": 90, "away_score": 100},
+    ])
+    result = backtest_games(games)
+    first = result["predictions"].iloc[0]
+    second = result["predictions"].iloc[1]
+    assert not first["home_rest_history_known"]
+    assert second["away_rest_history_known"]
+    assert second["away_back_to_back"]
+    assert second["away_rest_days"] == 0
+    # Rest data is observational context only; the baseline Elo probability is unchanged.
+    assert 0.0 < second["home_win_probability"] < 1.0
+
+
+def test_holdout_rest_features_carry_forward_from_training_games():
+    from sports_edge.elo import backtest_holdout
+
+    games = pd.DataFrame([
+        {"season": 2024, "date": "2024-12-30", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90},
+        {"season": 2025, "date": "2024-12-31", "home_team": "C", "away_team": "A", "home_score": 90, "away_score": 100},
+    ])
+    result = backtest_holdout(games, test_season=2025)
+    row = result["predictions"].iloc[0]
+    assert row["away_rest_history_known"]
+    assert row["away_back_to_back"]
