@@ -33,23 +33,31 @@ def add_team_form_features(games: pd.DataFrame, window: int = 5) -> pd.DataFrame
     data = data.sort_values(["_form_date", "_form_order"], kind="stable")
 
     history: dict[str, deque[tuple[float, float]]] = defaultdict(lambda: deque(maxlen=window))
-    output: dict[int, tuple[float, float, int]] = {}
-    for _, row in data.iterrows():
-        idx = int(row["_form_order"])
-        home, away = str(row["home_team"]), str(row["away_team"])
-        if home == away:
-            raise ValueError("A team cannot play itself.")
-        for team in (home, away):
-            prior = list(history[team])
-            count = len(prior)
-            wins = sum(item[0] for item in prior)
-            point_diff = sum(item[1] for item in prior) / count if count else 0.0
-            output[(idx, team)] = (wins / count if count else 0.5, point_diff, count)
+    output: dict[tuple[int, str], tuple[float, float, int]] = {}
+    # Treat each calendar date as one information batch. Without tip-off
+    # timestamps, no result from that date may influence another same-day game.
+    for _, day_games in data.groupby("_form_date", sort=True):
+        updates: list[tuple[str, str, float, float]] = []
+        for _, row in day_games.iterrows():
+            idx = int(row["_form_order"])
+            home, away = str(row["home_team"]), str(row["away_team"])
+            if home == away:
+                raise ValueError("A team cannot play itself.")
+            for team in (home, away):
+                prior = list(history[team])
+                count = len(prior)
+                wins = sum(item[0] for item in prior)
+                point_diff = sum(item[1] for item in prior) / count if count else 0.0
+                output[(idx, team)] = (wins / count if count else 0.5, point_diff, count)
 
-        hs, aws = float(row["_form_home_score"]), float(row["_form_away_score"])
-        home_win = 1.0 if hs > aws else (0.5 if hs == aws else 0.0)
-        history[home].append((home_win, hs - aws))
-        history[away].append((1.0 - home_win, aws - hs))
+            hs, aws = float(row["_form_home_score"]), float(row["_form_away_score"])
+            home_win = 1.0 if hs > aws else (0.5 if hs == aws else 0.0)
+            updates.append((home, away, home_win, hs - aws))
+
+        # Only after all predictions for this date are captured do results enter history.
+        for home, away, home_win, point_diff in updates:
+            history[home].append((home_win, point_diff))
+            history[away].append((1.0 - home_win, -point_diff))
 
     for side, team_col in (("home", "home_team"), ("away", "away_team")):
         data[f"{side}_recent_win_rate"] = [
