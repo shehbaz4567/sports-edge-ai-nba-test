@@ -486,7 +486,7 @@ with tab6:
             st.error(f"Live model comparison is disabled: these ratings are {ratings_age} days old (last historical game: {ratings_as_of}). Refresh the model with current-season results before comparing it with live odds.")
         else:
             st.caption(f"Ratings snapshot: {ratings_as_of} ({ratings_age} days old).")
-        st.caption("This is a model-versus-market comparison, not a betting recommendation. Ratings start from the last historical season (ending April 2026) and are regressed 25% toward league average as an experimental offseason adjustment. They are not trained on 2026–27 results.")
+        st.caption("This is a model-versus-market comparison, not a betting recommendation. Ratings are derived from the latest completed games in the loaded dataset and regressed 25% toward league average as an experimental offseason adjustment. Comparisons are disabled when the latest game is more than 30 days old.")
         comparison_key = config_value("ODDS_API_KEY")
         if not ratings_fresh:
             st.info("No model-versus-market edge or expected-value output is shown until current-season ratings are available.")
