@@ -34,11 +34,11 @@ def add_team_rest_features(games: pd.DataFrame) -> pd.DataFrame:
     home_known: dict[int, bool] = {}
     away_known: dict[int, bool] = {}
 
-    for row in data.itertuples(index=False):
-        idx = row._original_order
-        game_date = row._date
-        home = str(row.home_team)
-        away = str(row.away_team)
+    for _, row in data.iterrows():
+        idx = int(row["_original_order"])
+        game_date = row["_date"]
+        home = str(row["home_team"])
+        away = str(row["away_team"])
         if home == away:
             raise ValueError("A team cannot play itself.")
         for team, rest_map, b2b_map, known_map in (
