@@ -1,0 +1,87 @@
+import pytest
+
+from sports_edge.nba_results import fetch_current_nba_results
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class FakeSession:
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def get(self, url, params, headers, timeout):
+        self.calls.append({"url": url, "params": params, "headers": headers, "timeout": timeout})
+        offset = params["offset"]
+        return FakeResponse(self.pages.get(offset, []))
+
+
+def game(game_id, status="final", home="Boston Celtics", away="New York Knicks",
+         home_abbr="BOS", away_abbr="NYK", home_score=110, away_score=102):
+    return {
+        "game_id": game_id,
+        "status": status,
+        "date": "2026-11-20",
+        "home_team": {"name": home, "abbreviation": home_abbr},
+        "away_team": {"name": away, "abbreviation": away_abbr},
+        "home_score": home_score,
+        "away_score": away_score,
+        "neutral_site": False,
+    }
+
+
+def test_fetch_current_season_normalizes_final_games_and_filters_unfinished():
+    session = FakeSession({0: [
+        game("one"),
+        game("two", status="scheduled"),
+        game("three", home="Golden State Warriors", away="Utah Jazz",
+             home_abbr="GSW", away_abbr="UTA", home_score=99, away_score=100),
+    ]})
+    result = fetch_current_nba_results("test-key", season=2026, session=session)
+    assert len(result) == 2
+    assert result.iloc[0]["home_team"] == "BOS"
+    assert result.iloc[0]["away_team"] == "NY"
+    assert result.iloc[1]["home_team"] == "GS"
+    assert result.iloc[1]["away_team"] == "UTAH"
+    assert result.iloc[0]["home_score"] == 110
+    assert session.calls[0]["headers"] == {"X-Api-Key": "test-key"}
+
+
+def test_fetch_current_season_paginates_in_50_game_pages():
+    first_page = [game(f"game-{i}") for i in range(50)]
+    second_page = [game("game-50")]
+    session = FakeSession({0: first_page, 50: second_page})
+    result = fetch_current_nba_results("test-key", session=session)
+    assert len(result) == 51
+    assert [call["params"]["offset"] for call in session.calls] == [0, 50]
+
+
+def test_fetch_requires_key_and_validates_season_and_page_limit():
+    with pytest.raises(RuntimeError, match="NBA_DATA_API_KEY"):
+        fetch_current_nba_results("")
+    with pytest.raises(ValueError, match="season"):
+        fetch_current_nba_results("key", season=20)
+    with pytest.raises(ValueError, match="max_pages"):
+        fetch_current_nba_results("key", max_pages=0)
+
+
+def test_fetch_rejects_unexpected_or_empty_provider_data():
+    with pytest.raises(RuntimeError, match="unexpected response"):
+        fetch_current_nba_results("key", session=FakeSession({0: {"games": []}}))
+    with pytest.raises(RuntimeError, match="No completed NBA games"):
+        fetch_current_nba_results("key", session=FakeSession({0: [game("scheduled", status="scheduled")]}))
+
+
+def test_fetch_deduplicates_provider_game_ids():
+    session = FakeSession({0: [game("same"), game("same")]})
+    result = fetch_current_nba_results("key", session=session)
+    assert len(result) == 1
