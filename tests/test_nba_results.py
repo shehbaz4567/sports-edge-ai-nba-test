@@ -100,3 +100,12 @@ def test_fetch_accepts_provider_team_objects_with_abbreviations_only():
     result = fetch_current_nba_results("key", session=FakeSession({0: [item]}))
     assert result.iloc[0]["home_team"] == "BOS"
     assert result.iloc[0]["away_team"] == "NY"
+
+
+def test_fetch_excludes_preseason_games_from_elo_dataset():
+    regular = game("regular")
+    preseason = game("preseason")
+    preseason["season_type"] = "preseason"
+    result = fetch_current_nba_results("key", session=FakeSession({0: [preseason, regular]}))
+    assert len(result) == 1
+    assert result.iloc[0]["home_team"] == "BOS"
