@@ -78,3 +78,43 @@ def compare_model_to_market(
         "break_even_probability": 1.0 / decimal_odds,
         "expected_value_per_unit": model_probability * decimal_odds - 1.0,
     }
+
+
+def summarize_book_quotes(quotes: Iterable[dict[str, Any]]) -> dict[str, float | int]:
+    """Summarize independent two-way bookmaker quotes for one event.
+
+    The median no-vig probability is a robust descriptive consensus. Best prices
+    are reported separately; they are not combined into a synthetic market.
+    """
+    rows = list(quotes)
+    if not rows:
+        raise ValueError("At least one valid bookmaker quote is required.")
+
+    probabilities = []
+    first_prices = []
+    second_prices = []
+    bookmakers = set()
+    for row in rows:
+        probabilities.append(_valid_probability(row["no_vig_first_probability"]))
+        first_prices.append(_valid_decimal_odds(row["first_odds"]))
+        second_prices.append(_valid_decimal_odds(row["second_odds"]))
+        name = row.get("bookmaker")
+        if name:
+            bookmakers.add(str(name))
+
+    probabilities.sort()
+    middle = len(probabilities) // 2
+    if len(probabilities) % 2:
+        median_probability = probabilities[middle]
+    else:
+        median_probability = (probabilities[middle - 1] + probabilities[middle]) / 2.0
+
+    return {
+        "book_count": len(bookmakers),
+        "quote_count": len(rows),
+        "median_no_vig_first_probability": median_probability,
+        "min_no_vig_first_probability": probabilities[0],
+        "max_no_vig_first_probability": probabilities[-1],
+        "best_first_odds": max(first_prices),
+        "best_second_odds": max(second_prices),
+    }
