@@ -67,3 +67,17 @@ def test_rejects_non_event_odds_payload(monkeypatch, payload):
     monkeypatch.setattr('sports_edge.odds_api.requests.get', lambda *args, **kwargs: FakeResponse())
     with pytest.raises(RuntimeError, match='response format|malformed event'):
         fetch_odds('basketball_nba', api_key='key')
+
+
+def test_invalid_json_response_is_reported_without_provider_details(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            raise ValueError("decoder details")
+
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="invalid JSON") as exc:
+        fetch_odds("basketball_nba", api_key="key")
+    assert "decoder details" not in str(exc.value)
