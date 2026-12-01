@@ -63,3 +63,23 @@ def test_same_day_results_do_not_leak_between_games():
     assert result.iloc[1]["away_recent_games"] == 0
     assert result.iloc[2]["home_recent_games"] == 2
     assert result.iloc[2]["home_recent_win_rate"] == 1.0
+
+
+
+@pytest.mark.parametrize("bad_score", [float("inf"), float("-inf"), float("nan"), -1])
+def test_rejects_nonfinite_or_negative_team_scores(bad_score):
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B",
+         "home_score": bad_score, "away_score": 90},
+    ])
+    with pytest.raises(ValueError, match="finite, nonnegative"):
+        add_team_form_features(games)
+
+
+def test_rejects_boolean_window():
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B",
+         "home_score": 100, "away_score": 90},
+    ])
+    with pytest.raises(ValueError, match="positive integer"):
+        add_team_form_features(games, window=True)
