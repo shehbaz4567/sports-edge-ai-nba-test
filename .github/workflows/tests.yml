@@ -44,4 +44,6 @@ jobs:
       - name: Remove smoke-test container
         if: always()
         run: docker rm --force sports-edge-ai-smoke || true
-      - run: python -m pytest -q
+      - name: Run Python test suite
+        if: always()
+        run: python -m pytest -q
