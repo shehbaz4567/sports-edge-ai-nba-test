@@ -158,6 +158,14 @@ def _calibration_comparison(baseline: pd.Series, adjusted: pd.Series,
     return pd.concat(rows, ignore_index=True)
 
 
+def _validate_season_selector(value: int, name: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"{name} must be a positive integer season.")
+    if value <= 0:
+        raise ValueError(f"{name} must be a positive integer season.")
+    return int(value)
+
+
 def evaluate_feature_model(games: pd.DataFrame, test_season: int,
                             ridge: float = 1.0) -> dict[str, Any]:
     """Fit adjustments on seasons before test_season; evaluate once on that season.
@@ -166,6 +174,7 @@ def evaluate_feature_model(games: pd.DataFrame, test_season: int,
     from prior completed games. Feature scaling and model coefficients are fit
     only on earlier seasons. The held-out season is never used for fitting.
     """
+    test_season = _validate_season_selector(test_season, "test_season")
     if "season" not in games.columns:
         raise ValueError("Historical games must include a season column.")
     historical = backtest_games(games)
@@ -312,9 +321,11 @@ def evaluate_walk_forward(games: pd.DataFrame, first_test_season: int | None = N
     """
     if "season" not in games.columns:
         raise ValueError("Historical games must include a season column.")
+    if first_test_season is not None:
+        first_test_season = _validate_season_selector(first_test_season, "first_test_season")
     seasons = pd.to_numeric(games["season"], errors="coerce").dropna()
     candidates = sorted(int(s) for s in seasons.unique()
-                        if first_test_season is None or s >= int(first_test_season))
+                        if first_test_season is None or s >= first_test_season)
     results: list[dict[str, Any]] = []
     prediction_frames: list[pd.DataFrame] = []
     for season in candidates:
