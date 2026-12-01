@@ -242,6 +242,8 @@ def _paired_date_bootstrap(predictions: pd.DataFrame, iterations: int = 1000,
     """
     if isinstance(iterations, bool) or not isinstance(iterations, int) or iterations < 100:
         raise ValueError("iterations must be an integer of at least 100.")
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError("seed must be a non-negative integer.")
     required = {
         "date", "actual_home_win", "baseline_probability", "feature_model_probability"
     }
@@ -250,6 +252,9 @@ def _paired_date_bootstrap(predictions: pd.DataFrame, iterations: int = 1000,
     frame = predictions[list(required)].copy()
     if frame["date"].isna().any():
         raise ValueError("Prediction dates must not be missing.")
+    parsed_dates = pd.to_datetime(frame["date"], errors="coerce", utc=True)
+    if parsed_dates.isna().any():
+        raise ValueError("Prediction dates must be valid calendar dates.")
     actual = pd.to_numeric(frame["actual_home_win"], errors="coerce").to_numpy(dtype=float)
     baseline = pd.to_numeric(frame["baseline_probability"], errors="coerce").to_numpy(dtype=float)
     feature = pd.to_numeric(frame["feature_model_probability"], errors="coerce").to_numpy(dtype=float)
@@ -260,7 +265,8 @@ def _paired_date_bootstrap(predictions: pd.DataFrame, iterations: int = 1000,
         or ((feature < 0) | (feature > 1)).any()
     ):
         raise ValueError("Bootstrap inputs must be finite binary outcomes and valid probabilities.")
-    dates = frame["date"].astype(str).to_numpy()
+    # Normalize mixed date representations so one calendar day remains one block.
+    dates = parsed_dates.dt.strftime("%Y-%m-%d").to_numpy()
     unique_dates = np.unique(dates)
     if len(unique_dates) < 2:
         raise ValueError("At least two distinct test dates are required for date-block bootstrap.")
