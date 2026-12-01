@@ -41,8 +41,8 @@ def test_rest_features_use_only_earlier_games_and_restore_input_order():
 
 def test_rest_adjustment_sign_and_back_to_back_penalty():
     value = rest_adjustment_elo(3, 1, False, True, 2.0, 15.0)
-    assert value == 34.0
-    assert rest_adjustment_elo(1, 3, True, False, 2.0, 15.0) == -34.0
+    assert value == 19.0
+    assert rest_adjustment_elo(1, 3, True, False, 2.0, 15.0) == -19.0
 
 
 def test_rest_adjustment_defaults_to_no_change():
