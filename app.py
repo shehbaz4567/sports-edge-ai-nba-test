@@ -534,6 +534,9 @@ with tab6:
         else:
             compare_region = st.selectbox("Odds region for comparison", ["ca", "us"], index=0, key="nba_compare_region")
             if st.button("Fetch NBA odds and compare with Elo", key="nba_compare_fetch"):
+                # Never leave an old market snapshot visible after a failed refresh.
+                st.session_state.pop("nba_odds_comparison", None)
+                st.session_state.pop("nba_odds_unmatched", None)
                 try:
                     with st.spinner("Fetching NBA moneyline odds..."):
                         events = fetch_odds("basketball_nba", regions=compare_region, markets="h2h", api_key=comparison_key)
