@@ -103,7 +103,16 @@ def _team_code(name, abbreviation=None):
         "GSW": "GS", "NYK": "NY", "NOP": "NO",
         "SAS": "SA", "UTA": "UTAH", "WAS": "WSH",
     }
-    code = aliases.get(str(abbreviation or "").strip().upper())
+    canonical_codes = {
+        "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET",
+        "GS", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN",
+        "NO", "NY", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SA",
+        "TOR", "UTAH", "WSH",
+    }
+    raw_code = str(abbreviation or "").strip().upper()
+    if raw_code in canonical_codes:
+        return raw_code
+    code = aliases.get(raw_code)
     if code:
         return code
     full_names = {
