@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+import math
 
 import pandas as pd
 
@@ -24,7 +25,7 @@ def add_team_form_features(games: pd.DataFrame, window: int = 5) -> pd.DataFrame
     dates = pd.to_datetime(data["date"], errors="coerce", utc=True, format="mixed")
     home_scores = pd.to_numeric(data["home_score"], errors="coerce")
     away_scores = pd.to_numeric(data["away_score"], errors="coerce")
-    finite_scores = home_scores.map(__import__("math").isfinite) & away_scores.map(__import__("math").isfinite)
+    finite_scores = home_scores.map(math.isfinite) & away_scores.map(math.isfinite)
     if (
         dates.isna().any()
         or home_scores.isna().any()
