@@ -158,3 +158,38 @@ def test_holdout_rest_features_carry_forward_from_training_games():
     assert row["away_back_to_back"]
     assert row["away_recent_games"] == 1
     assert row["away_recent_win_rate"] == 1.0
+
+
+def test_same_day_results_do_not_leak_into_later_elo_predictions():
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 110, "away_score": 90},
+        {"date": "2025-01-01", "home_team": "A", "away_team": "C", "home_score": 100, "away_score": 95},
+        {"date": "2025-01-02", "home_team": "A", "away_team": "D", "home_score": 100, "away_score": 95},
+    ])
+    changed = games.copy()
+    changed.loc[0, ["home_score", "away_score"]] = [90, 110]
+
+    original = backtest_games(games)["predictions"]
+    altered = backtest_games(changed)["predictions"]
+    # Both games on Jan 1 must use the same start-of-day Elo ratings.
+    assert original.iloc[1]["home_win_probability"] == altered.iloc[1]["home_win_probability"]
+    # The Jan 2 prediction may incorporate Jan 1 results.
+    assert original.iloc[2]["home_win_probability"] != altered.iloc[2]["home_win_probability"]
+
+
+def test_holdout_batches_same_day_test_games_before_rating_updates():
+    from sports_edge.elo import backtest_holdout
+
+    games = pd.DataFrame([
+        {"season": 2024, "date": "2024-12-30", "home_team": "A", "away_team": "B", "home_score": 100, "away_score": 90},
+        {"season": 2025, "date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 110, "away_score": 90},
+        {"season": 2025, "date": "2025-01-01", "home_team": "A", "away_team": "C", "home_score": 100, "away_score": 95},
+        {"season": 2025, "date": "2025-01-02", "home_team": "A", "away_team": "D", "home_score": 100, "away_score": 95},
+    ])
+    changed = games.copy()
+    changed.loc[1, ["home_score", "away_score"]] = [90, 110]
+
+    original = backtest_holdout(games, test_season=2025)["predictions"]
+    altered = backtest_holdout(changed, test_season=2025)["predictions"]
+    assert original.iloc[1]["home_win_probability"] == altered.iloc[1]["home_win_probability"]
+    assert original.iloc[2]["home_win_probability"] != altered.iloc[2]["home_win_probability"]
