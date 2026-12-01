@@ -204,6 +204,7 @@ def test_logistic_fit_rejects_invalid_feature_matrices_and_labels():
         (np.array([[0.0], [float("nan")], [1.0], [2.0]]), valid_y),
         (np.array([[0.0], [float("inf")], [1.0], [2.0]]), valid_y),
         (np.array([[True], [False], [True], [False]]), valid_y),
+        (np.array([[True], [0.0], [1.0], [2.0]], dtype=object), valid_y),
         (valid_x, np.array([0.0, 1.0, 0.0])),
         (valid_x, np.array([0.0, 1.0, 2.0, 1.0])),
         (valid_x, np.array([0.0, 0.0, 0.0, 0.0])),
