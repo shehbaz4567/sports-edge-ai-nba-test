@@ -214,3 +214,42 @@ def test_logistic_fit_rejects_invalid_feature_matrices_and_labels():
     for x, y in invalid_cases:
         with pytest.raises(ValueError):
             _fit_logistic(x, y)
+
+
+
+def test_walk_forward_reports_paired_date_bootstrap_intervals():
+    from sports_edge.feature_eval import _paired_date_bootstrap
+
+    predictions = pd.DataFrame({
+        "date": [f"2025-01-{day:02d}" for day in range(1, 11)],
+        "actual_home_win": [0, 1] * 5,
+        "baseline_probability": [0.5] * 10,
+        "feature_model_probability": [0.55, 0.45] * 5,
+    })
+    result = _paired_date_bootstrap(predictions, iterations=200, seed=7)
+    assert set(result) == {"brier_score", "log_loss", "accuracy"}
+    for interval in result.values():
+        assert interval["ci_95_low"] <= interval["feature_minus_elo"]
+        assert interval["feature_minus_elo"] <= interval["ci_95_high"]
+
+
+def test_date_bootstrap_rejects_insufficient_dates_and_invalid_data():
+    import pytest
+
+    from sports_edge.feature_eval import _paired_date_bootstrap
+
+    one_date = pd.DataFrame({
+        "date": ["2025-01-01", "2025-01-01"],
+        "actual_home_win": [0, 1],
+        "baseline_probability": [0.4, 0.6],
+        "feature_model_probability": [0.5, 0.5],
+    })
+    with pytest.raises(ValueError, match="two distinct"):
+        _paired_date_bootstrap(one_date)
+    invalid = one_date.copy()
+    invalid["date"] = ["2025-01-01", "2025-01-02"]
+    invalid.loc[0, "baseline_probability"] = float("nan")
+    with pytest.raises(ValueError, match="finite binary"):
+        _paired_date_bootstrap(invalid)
+    with pytest.raises(ValueError, match="at least 100"):
+        _paired_date_bootstrap(one_date, iterations=99)
