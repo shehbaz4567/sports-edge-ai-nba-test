@@ -506,14 +506,14 @@ with tab6:
         m2.metric("Win accuracy", "N/A" if report["accuracy"] is None else f"{report['accuracy']*100:.1f}%")
         m3.metric("Brier score", f"{report['brier_score']:.4f}")
         st.caption(f"Log loss: {report['log_loss']:.4f}. Lower Brier score and log loss are better. This is a chronological historical backtest, not proof of future profitability.")
-        st.subheader("Team ratings after experimental offseason regression")
+        st.subheader("Current Elo team ratings")
         ratings_df = pd.DataFrame([{"Team": team, "Elo rating": rating} for team, rating in saved_ratings.items()])
         st.dataframe(ratings_df, use_container_width=True, hide_index=True)
         st.subheader("Most recent pre-game predictions")
         st.dataframe(report["predictions"].tail(20), use_container_width=True, hide_index=True)
 
     if saved_teams:
-        st.subheader("Compare offseason-adjusted Elo with available NBA odds")
+        st.subheader("Compare current Elo ratings with available NBA odds")
         ratings_as_of = st.session_state.get("nba_elo_as_of")
         local_today = pd.Timestamp.now(tz="America/Edmonton").date()
         ratings_age = model_age_days(ratings_as_of, today=local_today)
