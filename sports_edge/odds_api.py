@@ -31,7 +31,10 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
             "oddsFormat": "decimal", "dateFormat": "iso"
         }, timeout=20)
         response.raise_for_status()
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError:
+            raise RuntimeError("Odds provider returned invalid JSON. Check provider status and try again.") from None
         if not isinstance(payload, list):
             raise RuntimeError("Odds provider returned an unexpected response format. Check the API key, sport and plan.")
         if any(not isinstance(event, dict) for event in payload):
