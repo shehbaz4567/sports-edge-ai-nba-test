@@ -1,6 +1,6 @@
 import pytest
 
-from sports_edge.nba_results import fetch_current_nba_results
+from sports_edge.nba_results import fetch_current_nba_results, _team_code
 
 
 class FakeResponse:
@@ -85,3 +85,9 @@ def test_fetch_deduplicates_provider_game_ids():
     session = FakeSession({0: [game("same"), game("same")]})
     result = fetch_current_nba_results("key", session=session)
     assert len(result) == 1
+
+
+def test_team_code_accepts_canonical_provider_abbreviations():
+    assert _team_code("Boston Celtics", "BOS") == "BOS"
+    assert _team_code("Golden State Warriors", "GSW") == "GS"
+    assert _team_code("New York Knicks", "NYK") == "NY"
