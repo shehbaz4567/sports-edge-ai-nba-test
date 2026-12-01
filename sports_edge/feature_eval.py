@@ -190,6 +190,13 @@ def evaluate_feature_model(games: pd.DataFrame, test_season: int,
     y_test = y_test.loc[test_decisive]
     if len(y_train) < 100 or len(y_test) == 0 or len(np.unique(y_train)) < 2:
         raise ValueError("Need at least 100 decisive training games and decisive test games.")
+    for label, matrix in (("training", train_x), ("held-out", test_x)):
+        try:
+            values = matrix.to_numpy(dtype=float)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{label.capitalize()} feature matrix must be numeric.") from exc
+        if not np.isfinite(values).all():
+            raise ValueError(f"{label.capitalize()} feature matrix contains missing or non-finite values.")
 
     means = train_x.mean()
     scales = train_x.std(ddof=0).replace(0.0, 1.0)
