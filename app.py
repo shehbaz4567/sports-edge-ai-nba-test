@@ -7,7 +7,7 @@ from sports_edge.storage import init_db, add_bet, load_bets, update_result, bank
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
-from sports_edge.feature_eval import evaluate_feature_model
+from sports_edge.feature_eval import evaluate_feature_model, evaluate_walk_forward
 from sports_edge.market import two_way_market, compare_model_to_market, summarize_book_quotes
 from sports_edge.datasets import load_nba_history, nba_team_code
 
@@ -387,11 +387,16 @@ with tab6:
                 test_season = int(history["season"].max())
                 holdout = backtest_holdout(history, test_season=test_season)
                 feature_evaluation = evaluate_feature_model(history, test_season=test_season)
+                first_walk_forward_season = max(int(history["season"].min()), test_season - 2)
+                walk_forward = evaluate_walk_forward(
+                    history, first_test_season=first_walk_forward_season
+                )
             st.session_state["nba_elo_ratings"] = regress_ratings_to_mean(report["final_ratings"], carryover=0.75)
             st.session_state["nba_elo_teams"] = list(report["final_ratings"].keys())
             st.session_state["nba_elo_report"] = report
             st.session_state["nba_elo_holdout"] = holdout
             st.session_state["nba_feature_evaluation"] = feature_evaluation
+            st.session_state["nba_walk_forward"] = walk_forward
             st.success(f"Loaded and tested {report['games_tested']:,} completed games.")
         except Exception as exc:
             st.error(f"Could not load the historical dataset: {exc}")
@@ -420,6 +425,19 @@ with tab6:
         with st.expander("Learned feature coefficients"):
             st.json(feature_evaluation["coefficients"])
         st.dataframe(feature_evaluation["predictions"].tail(20), use_container_width=True, hide_index=True)
+
+    walk_forward = st.session_state.get("nba_walk_forward")
+    if walk_forward:
+        st.subheader("Recent multi-season walk-forward validation")
+        st.caption(f"Each season is tested separately using only earlier seasons for training. Combined results cover {walk_forward['seasons_tested']} seasons and {walk_forward['test_games']:,} decisive games ({walk_forward['first_test_season']}–{walk_forward['last_test_season']}).")
+        baseline_wf = walk_forward["baseline"]
+        feature_wf = walk_forward["feature_model"]
+        w1, w2, w3 = st.columns(3)
+        w1.metric("Combined Brier", f"{feature_wf['brier_score']:.4f}", f"{feature_wf['brier_score']-baseline_wf['brier_score']:+.4f} vs Elo", delta_color="inverse")
+        w2.metric("Combined log loss", f"{feature_wf['log_loss']:.4f}", f"{feature_wf['log_loss']-baseline_wf['log_loss']:+.4f} vs Elo", delta_color="inverse")
+        w3.metric("Combined accuracy", f"{feature_wf['accuracy']*100:.1f}%", f"{(feature_wf['accuracy']-baseline_wf['accuracy'])*100:+.1f} pp vs Elo")
+        st.dataframe(walk_forward["season_results"], use_container_width=True, hide_index=True)
+        st.caption("Walk-forward results are pooled across held-out seasons. Lower Brier score and log loss are better; performance can vary by season and does not establish future profitability.")
 
     saved_ratings = st.session_state.get("nba_elo_ratings", {})
     saved_teams = st.session_state.get("nba_elo_teams", [])
