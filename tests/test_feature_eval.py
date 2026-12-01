@@ -115,3 +115,17 @@ def test_walk_forward_does_not_use_future_season_results_for_earlier_fit():
         original_2025.reset_index(drop=True),
         altered_2025.reset_index(drop=True),
     )
+
+
+
+def test_walk_forward_skips_seasons_with_no_decisive_test_games():
+    from sports_edge.feature_eval import evaluate_walk_forward
+
+    games = _three_season_games()
+    middle = games["season"] == 2025
+    games.loc[middle, ["home_score", "away_score"]] = 100
+    result = evaluate_walk_forward(games)
+    assert result["seasons_tested"] == 1
+    assert result["first_test_season"] == 2026
+    assert result["last_test_season"] == 2026
+    assert result["test_games"] == int((games["season"] == 2026).sum())
