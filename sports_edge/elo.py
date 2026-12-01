@@ -12,6 +12,7 @@ from typing import Any
 import pandas as pd
 
 from sports_edge.schedule import add_team_rest_features
+from sports_edge.team_form import add_team_form_features
 
 DEFAULT_RATING = 1500.0
 DEFAULT_K = 20.0
@@ -81,6 +82,7 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
     data = data.dropna(subset=["date", "home_team", "away_team", "home_score", "away_score"])
     data = data[data["home_team"] != data["away_team"]].sort_values("date", kind="stable")
     data = add_team_rest_features(data)
+    data = add_team_form_features(data)
     if data.empty:
         raise ValueError("No valid completed games found in the supplied data.")
 
@@ -116,6 +118,12 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
             "away_back_to_back": bool(game.away_back_to_back),
             "home_rest_history_known": bool(game.home_rest_history_known),
             "away_rest_history_known": bool(game.away_rest_history_known),
+            "home_recent_win_rate": float(game.home_recent_win_rate),
+            "away_recent_win_rate": float(game.away_recent_win_rate),
+            "home_recent_point_diff": float(game.home_recent_point_diff),
+            "away_recent_point_diff": float(game.away_recent_point_diff),
+            "home_recent_games": int(game.home_recent_games),
+            "away_recent_games": int(game.away_recent_games),
             "home_win_probability": p,
             "actual_home_win": actual,
             "predicted_home_win": int(p >= 0.5),
@@ -214,6 +222,12 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
             "away_back_to_back": bool(game.away_back_to_back),
             "home_rest_history_known": bool(game.home_rest_history_known),
             "away_rest_history_known": bool(game.away_rest_history_known),
+            "home_recent_win_rate": float(game.home_recent_win_rate),
+            "away_recent_win_rate": float(game.away_recent_win_rate),
+            "home_recent_point_diff": float(game.home_recent_point_diff),
+            "away_recent_point_diff": float(game.away_recent_point_diff),
+            "home_recent_games": int(game.home_recent_games),
+            "away_recent_games": int(game.away_recent_games),
             "home_win_probability": p, "actual_home_win": actual,
             "predicted_home_win": int(p >= 0.5),
         })
