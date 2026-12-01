@@ -1,0 +1,135 @@
+"""Train-before-test evaluation of diagnostic NBA schedule and form features."""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from sports_edge.elo import backtest_games
+
+FEATURES = (
+    "elo_logit",
+    "rest_advantage",
+    "back_to_back_advantage",
+    "recent_win_advantage",
+    "recent_point_diff_advantage",
+)
+
+
+def _feature_matrix(predictions: pd.DataFrame) -> pd.DataFrame:
+    p = predictions["home_win_probability"].clip(1e-6, 1.0 - 1e-6)
+    home_n = predictions["home_recent_games"].clip(upper=5) / 5.0
+    away_n = predictions["away_recent_games"].clip(upper=5) / 5.0
+    return pd.DataFrame({
+        "elo_logit": np.log(p / (1.0 - p)),
+        "rest_advantage": (predictions["home_rest_days"] - predictions["away_rest_days"]) / 3.0,
+        "back_to_back_advantage": (
+            predictions["away_back_to_back"].astype(float)
+            - predictions["home_back_to_back"].astype(float)
+        ),
+        "recent_win_advantage": (
+            (predictions["home_recent_win_rate"] - 0.5) * home_n
+            - (predictions["away_recent_win_rate"] - 0.5) * away_n
+        ),
+        "recent_point_diff_advantage": (
+            predictions["home_recent_point_diff"] * home_n
+            - predictions["away_recent_point_diff"] * away_n
+        ) / 10.0,
+    }, index=predictions.index)[list(FEATURES)]
+
+
+def _fit_logistic(x: np.ndarray, y: np.ndarray, ridge: float = 1.0,
+                  max_iter: int = 100) -> np.ndarray:
+    """Fit a small ridge logistic model with Newton steps; intercept is unpenalized."""
+    design = np.column_stack([np.ones(len(x)), x])
+    beta = np.zeros(design.shape[1], dtype=float)
+    penalty = np.eye(design.shape[1]) * ridge
+    penalty[0, 0] = 0.0
+    for _ in range(max_iter):
+        z = np.clip(design @ beta, -30.0, 30.0)
+        prob = 1.0 / (1.0 + np.exp(-z))
+        weights = np.maximum(prob * (1.0 - prob), 1e-8)
+        gradient = design.T @ (prob - y) + penalty @ beta
+        hessian = (design.T * weights) @ design + penalty
+        step = np.linalg.solve(hessian + np.eye(len(beta)) * 1e-9, gradient)
+        beta -= step
+        if float(np.max(np.abs(step))) < 1e-8:
+            break
+    return beta
+
+
+def _metrics(probabilities: pd.Series, actuals: pd.Series) -> dict[str, float]:
+    p = probabilities.clip(1e-15, 1.0 - 1e-15)
+    y = actuals.astype(float)
+    return {
+        "accuracy": float(((p >= 0.5).astype(int) == y).mean()),
+        "brier_score": float(((p - y) ** 2).mean()),
+        "log_loss": float((-(y * np.log(p) + (1.0 - y) * np.log(1.0 - p))).mean()),
+    }
+
+
+def evaluate_feature_model(games: pd.DataFrame, test_season: int,
+                            ridge: float = 1.0) -> dict[str, Any]:
+    """Fit adjustments on seasons before test_season; evaluate once on that season.
+
+    Elo predictions and all diagnostic features are generated chronologically
+    from prior completed games. Feature scaling and model coefficients are fit
+    only on earlier seasons. The held-out season is never used for fitting.
+    """
+    if "season" not in games.columns:
+        raise ValueError("Historical games must include a season column.")
+    historical = backtest_games(games)
+    predictions = historical["predictions"].copy()
+    if "season" not in predictions:
+        raise ValueError("Pregame predictions are missing season labels.")
+    training = predictions[predictions["season"] < int(test_season)].copy()
+    testing = predictions[predictions["season"] == int(test_season)].copy()
+    if len(training) < 100 or testing.empty:
+        raise ValueError("Need at least 100 earlier training games and held-out games.")
+
+    train_x = _feature_matrix(training)
+    test_x = _feature_matrix(testing)
+    y_train = training["actual_home_win"].astype(float).to_numpy()
+    y_test = testing["actual_home_win"].astype(float)
+    # Ties are excluded from this binary classification fit and its test metrics.
+    train_decisive = y_train != 0.5
+    test_decisive = y_test != 0.5
+    train_x = train_x.loc[train_decisive]
+    y_train = y_train[train_decisive]
+    test_x = test_x.loc[test_decisive]
+    y_test = y_test.loc[test_decisive]
+    if len(y_train) < 100 or len(y_test) == 0 or len(np.unique(y_train)) < 2:
+        raise ValueError("Need at least 100 decisive training games and decisive test games.")
+
+    means = train_x.mean()
+    scales = train_x.std(ddof=0).replace(0.0, 1.0)
+    x_train = ((train_x - means) / scales).to_numpy(dtype=float)
+    x_test = ((test_x - means) / scales).to_numpy(dtype=float)
+    coefficients = _fit_logistic(x_train, y_train, ridge=ridge)
+    adjusted = 1.0 / (1.0 + np.exp(-np.clip(
+        np.column_stack([np.ones(len(x_test)), x_test]) @ coefficients, -30.0, 30.0
+    )))
+    baseline = testing.loc[test_decisive, "home_win_probability"].astype(float)
+
+    return {
+        "test_season": int(test_season),
+        "training_games": int(len(y_train)),
+        "test_games": int(len(y_test)),
+        "baseline": _metrics(baseline, y_test),
+        "feature_model": _metrics(pd.Series(adjusted, index=y_test.index), y_test),
+        "coefficients": {
+            "intercept": float(coefficients[0]),
+            **{name: float(value) for name, value in zip(FEATURES, coefficients[1:])},
+        },
+        "predictions": pd.DataFrame({
+            "date": testing.loc[test_decisive, "date"],
+            "home_team": testing.loc[test_decisive, "home_team"],
+            "away_team": testing.loc[test_decisive, "away_team"],
+            "actual_home_win": y_test,
+            "baseline_probability": baseline,
+            "feature_model_probability": adjusted,
+        }, index=y_test.index),
+        "method": "Coefficients and scaling fit on earlier seasons only; held-out season evaluated once.",
+    }
