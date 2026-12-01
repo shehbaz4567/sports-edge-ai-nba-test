@@ -214,3 +214,18 @@ def test_holdout_accuracy_excludes_tied_games():
     ).mean()
     assert result["accuracy"] == expected
     assert result["accuracy"] in (0.0, 1.0)
+
+
+
+def test_backtest_discards_nonfinite_and_negative_scores():
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B",
+         "home_score": float("inf"), "away_score": 90},
+        {"date": "2025-01-02", "home_team": "C", "away_team": "D",
+         "home_score": -1, "away_score": 90},
+        {"date": "2025-01-03", "home_team": "E", "away_team": "F",
+         "home_score": 100, "away_score": 90},
+    ])
+    result = backtest_games(games)
+    assert result["games_tested"] == 1
+    assert result["predictions"].iloc[0]["home_team"] == "E"
