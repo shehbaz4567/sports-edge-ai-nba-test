@@ -435,6 +435,10 @@ with tab6:
                 st.session_state["nba_elo_ratings"] = regress_ratings_to_mean(report["final_ratings"], carryover=0.75)
                 st.session_state["nba_elo_model_note"] = "Historical-only ratings are regressed 75% toward their previous values as an offseason carryover assumption."
             st.session_state["nba_elo_teams"] = list(report["final_ratings"].keys())
+            latest_model_date = pd.to_datetime(history["date"], errors="coerce", utc=True).max()
+            if pd.isna(latest_model_date):
+                raise RuntimeError("The loaded NBA dataset has no valid game dates.")
+            st.session_state["nba_elo_as_of"] = latest_model_date.date().isoformat()
             st.session_state["nba_elo_report"] = report
             st.session_state["nba_elo_holdout"] = holdout
             st.session_state["nba_feature_evaluation"] = feature_evaluation
