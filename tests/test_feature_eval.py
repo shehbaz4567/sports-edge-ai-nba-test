@@ -129,3 +129,20 @@ def test_walk_forward_skips_seasons_with_no_decisive_test_games():
     assert result["first_test_season"] == 2026
     assert result["last_test_season"] == 2026
     assert result["test_games"] == int((games["season"] == 2026).sum())
+
+
+
+def test_logistic_fit_rejects_invalid_regularization_and_iteration_limits():
+    import numpy as np
+    import pytest
+
+    from sports_edge.feature_eval import _fit_logistic
+
+    x = np.array([[0.0], [1.0], [-1.0], [2.0]])
+    y = np.array([0.0, 1.0, 0.0, 1.0])
+    for ridge in (-1, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError, match="ridge must be"):
+            _fit_logistic(x, y, ridge=ridge)
+    for max_iter in (0, -1, True, 1.5):
+        with pytest.raises(ValueError, match="max_iter must be"):
+            _fit_logistic(x, y, max_iter=max_iter)
