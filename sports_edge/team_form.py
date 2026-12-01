@@ -21,7 +21,7 @@ def add_team_form_features(games: pd.DataFrame, window: int = 5) -> pd.DataFrame
         raise ValueError("window must be a positive integer.")
 
     data = games.copy()
-    dates = pd.to_datetime(data["date"], errors="coerce", utc=True)
+    dates = pd.to_datetime(data["date"], errors="coerce", utc=True, format="mixed")
     home_scores = pd.to_numeric(data["home_score"], errors="coerce")
     away_scores = pd.to_numeric(data["away_score"], errors="coerce")
     if dates.isna().any() or home_scores.isna().any() or away_scores.isna().any():
