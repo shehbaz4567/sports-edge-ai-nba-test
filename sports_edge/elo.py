@@ -62,6 +62,25 @@ def predict_matchup(home_team: str, away_team: str,
     }
 
 
+
+def _apply_batch_updates(games: pd.DataFrame, ratings: dict[str, float],
+                         k_factor: float, home_advantage: float) -> None:
+    """Apply a calendar-day batch using one shared pre-day rating snapshot."""
+    deltas: dict[str, float] = {}
+    for game in games.itertuples(index=False):
+        home, away = str(game.home_team), str(game.away_team)
+        hs, aws = float(game.home_score), float(game.away_score)
+        neutral = bool(getattr(game, "neutral", False))
+        rh = ratings.get(home, DEFAULT_RATING)
+        ra = ratings.get(away, DEFAULT_RATING)
+        expected = win_probability(rh, ra, home_advantage, neutral)
+        actual = 0.5 if hs == aws else (1.0 if hs > aws else 0.0)
+        change = k_factor * (actual - expected)
+        deltas[home] = deltas.get(home, 0.0) + change
+        deltas[away] = deltas.get(away, 0.0) - change
+    for team, delta in deltas.items():
+        ratings[team] = ratings.get(team, DEFAULT_RATING) + delta
+
 def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
                    home_advantage: float = DEFAULT_HOME_ADVANTAGE,
                    offseason_carryover: float = 0.75) -> dict[str, Any]:
@@ -88,54 +107,53 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
 
     if "season" in data.columns:
         data["season"] = pd.to_numeric(data["season"], errors="coerce")
+    data["_elo_day"] = data["date"].dt.floor("D")
     ratings: dict[str, float] = {}
     previous_season = None
     rows: list[dict[str, Any]] = []
-    for game in data.itertuples(index=False):
-        season = getattr(game, "season", None)
-        if season is not None and pd.notna(season):
-            season = int(season)
+    group_columns = ["_elo_day"] + (["season"] if "season" in data.columns else [])
+    for _, day_games in data.groupby(group_columns, sort=True, dropna=False):
+        season_value = day_games["season"].iloc[0] if "season" in day_games.columns else None
+        season = int(season_value) if season_value is not None and pd.notna(season_value) else None
+        if season is not None:
             if previous_season is not None and season != previous_season:
                 ratings = regress_ratings_to_mean(ratings, offseason_carryover)
             previous_season = season
-        home = str(game.home_team)
-        away = str(game.away_team)
-        hs, aws = float(game.home_score), float(game.away_score)
-        neutral = bool(getattr(game, "neutral", False))
-        prediction = predict_matchup(home, away, ratings, home_advantage, neutral)
-        p = prediction["home_win_probability"]
-        actual = 1.0 if hs > aws else (0.0 if hs < aws else 0.5)
-        rows.append({
-            **({"season": int(season)} if season is not None and pd.notna(season) else {}),
-            "date": game.date,
-            "home_team": home,
-            "away_team": away,
-            "home_score": hs,
-            "away_score": aws,
-            "neutral": neutral,
-            "home_rest_days": int(game.home_rest_days),
-            "away_rest_days": int(game.away_rest_days),
-            "home_back_to_back": bool(game.home_back_to_back),
-            "away_back_to_back": bool(game.away_back_to_back),
-            "home_rest_history_known": bool(game.home_rest_history_known),
-            "away_rest_history_known": bool(game.away_rest_history_known),
-            "home_recent_win_rate": float(game.home_recent_win_rate),
-            "away_recent_win_rate": float(game.away_recent_win_rate),
-            "home_recent_point_diff": float(game.home_recent_point_diff),
-            "away_recent_point_diff": float(game.away_recent_point_diff),
-            "home_recent_games": int(game.home_recent_games),
-            "away_recent_games": int(game.away_recent_games),
-            "home_win_probability": p,
-            "actual_home_win": actual,
-            "predicted_home_win": int(p >= 0.5),
-            "home_rating_pre_game": prediction["home_rating"],
-            "away_rating_pre_game": prediction["away_rating"],
-        })
-        ratings[home], ratings[away] = update_ratings(
-            ratings.get(home, DEFAULT_RATING),
-            ratings.get(away, DEFAULT_RATING),
-            hs, aws, k_factor, home_advantage if not neutral else 0.0,
-        )
+        for game in day_games.itertuples(index=False):
+            home = str(game.home_team)
+            away = str(game.away_team)
+            hs, aws = float(game.home_score), float(game.away_score)
+            neutral = bool(getattr(game, "neutral", False))
+            prediction = predict_matchup(home, away, ratings, home_advantage, neutral)
+            p = prediction["home_win_probability"]
+            actual = 1.0 if hs > aws else (0.0 if hs < aws else 0.5)
+            rows.append({
+                **({"season": season} if season is not None else {}),
+                "date": game.date,
+                "home_team": home,
+                "away_team": away,
+                "home_score": hs,
+                "away_score": aws,
+                "neutral": neutral,
+                "home_rest_days": int(game.home_rest_days),
+                "away_rest_days": int(game.away_rest_days),
+                "home_back_to_back": bool(game.home_back_to_back),
+                "away_back_to_back": bool(game.away_back_to_back),
+                "home_rest_history_known": bool(game.home_rest_history_known),
+                "away_rest_history_known": bool(game.away_rest_history_known),
+                "home_recent_win_rate": float(game.home_recent_win_rate),
+                "away_recent_win_rate": float(game.away_recent_win_rate),
+                "home_recent_point_diff": float(game.home_recent_point_diff),
+                "away_recent_point_diff": float(game.away_recent_point_diff),
+                "home_recent_games": int(game.home_recent_games),
+                "away_recent_games": int(game.away_recent_games),
+                "home_win_probability": p,
+                "actual_home_win": actual,
+                "predicted_home_win": int(p >= 0.5),
+                "home_rating_pre_game": prediction["home_rating"],
+                "away_rating_pre_game": prediction["away_rating"],
+            })
+        _apply_batch_updates(day_games, ratings, k_factor, home_advantage)
 
     predictions = pd.DataFrame(rows)
     decisive = predictions[predictions["actual_home_win"].isin([0.0, 1.0])]
