@@ -215,7 +215,8 @@ def test_quote_freshness_does_not_treat_missing_or_timezone_free_data_as_fresh(v
 
 def test_quote_freshness_requires_valid_threshold_and_aware_reference_time():
     now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
-    with pytest.raises(ValueError, match="positive number"):
-        quote_freshness(now.isoformat(), now=now, max_age_minutes=0)
+    for threshold in (0, -1, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError, match="finite positive number"):
+            quote_freshness(now.isoformat(), now=now, max_age_minutes=threshold)
     with pytest.raises(ValueError, match="timezone-aware"):
         quote_freshness(now.isoformat(), now=datetime(2026, 12, 1, 12, 0))
