@@ -34,7 +34,7 @@ jobs:
                       if response.status == 200:
                           print("Streamlit health endpoint returned HTTP 200.")
                           break
-              except (urllib.error.URLError, TimeoutError):
+              except (urllib.error.URLError, TimeoutError, OSError):
                   if attempt == 29:
                       raise
                   time.sleep(2)
