@@ -40,3 +40,30 @@ def test_connection_error_does_not_expose_request_url(monkeypatch):
 
     assert "Could not connect" in str(exc.value)
     assert secret not in str(exc.value)
+
+
+def test_rejects_unsupported_sport_region_and_market_before_request(monkeypatch):
+    def unexpected_request(*args, **kwargs):
+        raise AssertionError('request should not be sent')
+
+    monkeypatch.setattr('sports_edge.odds_api.requests.get', unexpected_request)
+    with pytest.raises(ValueError, match='sport'):
+        fetch_odds('basketball_unknown', api_key='key')
+    with pytest.raises(ValueError, match='region'):
+        fetch_odds('basketball_nba', regions='mars', api_key='key')
+    with pytest.raises(ValueError, match='head-to-head'):
+        fetch_odds('basketball_nba', markets='spreads', api_key='key')
+
+
+@pytest.mark.parametrize('payload', [{'message': 'invalid key'}, 'bad', [None]])
+def test_rejects_non_event_odds_payload(monkeypatch, payload):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return payload
+
+    monkeypatch.setattr('sports_edge.odds_api.requests.get', lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match='response format|malformed event'):
+        fetch_odds('basketball_nba', api_key='key')
