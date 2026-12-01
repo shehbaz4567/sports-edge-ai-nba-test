@@ -191,7 +191,9 @@ def evaluate_walk_forward(games: pd.DataFrame, first_test_season: int | None = N
         try:
             result = evaluate_feature_model(games, test_season=season, ridge=ridge)
         except ValueError as exc:
-            if "Need at least 100 earlier training games" in str(exc):
+            # A candidate season may have too little prior training data or no
+            # decisive held-out games. Skip only these expected data shortages.
+            if "Need at least" in str(exc):
                 continue
             raise
         results.append(result)
