@@ -166,3 +166,28 @@ def test_fetch_rejects_boolean_season_and_page_limit():
         fetch_current_nba_results("key", season=True)
     with pytest.raises(ValueError, match="max_pages"):
         fetch_current_nba_results("key", max_pages=True)
+
+
+def test_provider_connection_errors_do_not_expose_api_key():
+    import requests
+
+    class BrokenSession:
+        def get(self, *args, **kwargs):
+            raise requests.ConnectionError("request failed with secret-key-in-url")
+
+    with pytest.raises(RuntimeError) as error:
+        fetch_current_nba_results("secret-key", session=BrokenSession())
+    assert "secret-key" not in str(error.value)
+
+
+def test_provider_invalid_json_is_reported_safely():
+    class InvalidJsonResponse(FakeResponse):
+        def json(self):
+            raise ValueError("invalid JSON body")
+
+    class InvalidJsonSession:
+        def get(self, *args, **kwargs):
+            return InvalidJsonResponse(None)
+
+    with pytest.raises(RuntimeError, match="invalid JSON"):
+        fetch_current_nba_results("key", session=InvalidJsonSession())
