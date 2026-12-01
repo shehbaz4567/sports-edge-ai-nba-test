@@ -12,6 +12,7 @@ from sports_edge.feature_eval import evaluate_feature_model, evaluate_walk_forwa
 from sports_edge.market import two_way_market, compare_model_to_market, summarize_book_quotes
 from sports_edge.datasets import load_nba_history, nba_team_code
 from sports_edge.freshness import model_age_days, model_is_fresh
+from sports_edge.nba_results import fetch_current_nba_results
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -386,11 +387,29 @@ with tab5:
 
 with tab6:
     st.subheader("NBA team-strength model — historical test")
-    st.info("Load public NBA game results. Each game is predicted using only earlier results; neutral-site games do not receive a home-court boost.")
-    if st.button("Load free NBA historical dataset", type="primary"):
+    st.info("Load public NBA game results. Each game is predicted using only earlier results; neutral-site games do not receive a home-court boost. The current-season option requires a private API Ninjas key and only adds completed games.")
+    load_historical = st.button("Load free NBA historical dataset", type="primary")
+    load_current_season = st.button("Load historical + current NBA season results")
+    if load_historical or load_current_season:
         try:
-            with st.spinner("Downloading and testing historical NBA games..."):
+            with st.spinner("Downloading and testing NBA games..."):
                 history = load_nba_history()
+                if load_current_season:
+                    nba_data_key = config_value("NBA_DATA_API_KEY")
+                    if not nba_data_key:
+                        raise RuntimeError("Add NBA_DATA_API_KEY to your private app environment or Streamlit Secrets. A free API Ninjas key is available at https://api-ninjas.com/api/basketball.")
+                    now = datetime.now()
+                    current_season_start = now.year if now.month >= 8 else now.year - 1
+                    current_games = fetch_current_nba_results(
+                        nba_data_key, season=current_season_start
+                    )
+                    # The historical CSV and live provider use different season labels.
+                    # Use the next internal season number to preserve strict chronology.
+                    current_games["season"] = int(history["season"].max()) + 1
+                    history = pd.concat([history, current_games], ignore_index=True, sort=False)
+                    st.session_state["nba_elo_data_source"] = "Historical CSV + API Ninjas current-season completed results"
+                else:
+                    st.session_state["nba_elo_data_source"] = "Historical public NBA results CSV"
                 report = backtest_games(history)
                 test_season = int(history["season"].max())
                 holdout = backtest_holdout(history, test_season=test_season)
@@ -405,7 +424,7 @@ with tab6:
             st.session_state["nba_elo_holdout"] = holdout
             st.session_state["nba_feature_evaluation"] = feature_evaluation
             st.session_state["nba_walk_forward"] = walk_forward
-            st.success(f"Loaded and tested {report['games_tested']:,} completed games.")
+            st.success(f"Loaded and tested {report['games_tested']:,} completed games from {st.session_state['nba_elo_data_source']}.")
         except Exception as exc:
             st.error(f"Could not load the historical dataset: {exc}")
 
