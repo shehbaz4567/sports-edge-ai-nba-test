@@ -133,6 +133,8 @@ def set_setting(key, value):
 
 def add_bet(candidate, stake):
     """Record a validated paper bet; never accept malformed financial inputs."""
+    if isinstance(stake, bool):
+        raise ValueError("Paper stake must be a numeric amount, not a boolean.")
     try:
         odds = float(candidate["odds"])
         probability = float(candidate["probability"])
@@ -166,7 +168,9 @@ def load_bets():
 
 def update_result(bet_id, result):
     """Settle an open paper bet once; refuse invalid or repeat settlements."""
-    if result not in {"WIN", "LOSS", "PUSH"}:
+    if not isinstance(bet_id, int) or isinstance(bet_id, bool) or bet_id < 1:
+        raise ValueError("Bet ID must be a positive integer.")
+    if not isinstance(result, str) or result not in {"WIN", "LOSS", "PUSH"}:
         raise ValueError("Result must be WIN, LOSS or PUSH.")
     with conn() as c:
         row = c.execute(
