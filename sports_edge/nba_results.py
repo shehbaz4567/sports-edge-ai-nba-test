@@ -19,9 +19,9 @@ def fetch_current_nba_results(api_key=None, season=2026, max_pages=30, session=N
     key = (api_key or os.getenv("NBA_DATA_API_KEY", "")).strip()
     if not key:
         raise RuntimeError("Set NBA_DATA_API_KEY to load current-season NBA results.")
-    if not isinstance(season, int) or season < 1946:
+    if isinstance(season, bool) or not isinstance(season, int) or season < 1946:
         raise ValueError("NBA season must be a valid four-digit start year.")
-    if not isinstance(max_pages, int) or max_pages < 1:
+    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or max_pages < 1:
         raise ValueError("max_pages must be a positive integer.")
 
     client = session or requests
@@ -55,6 +55,10 @@ def fetch_current_nba_results(api_key=None, season=2026, max_pages=30, session=N
             if game.get("season") is not None and str(game.get("season")) != str(season):
                 continue
             game_id = game.get("game_id")
+            if not isinstance(game_id, (str, int)) or isinstance(game_id, bool):
+                game_id = None
+            else:
+                game_id = str(game_id).strip() or None
             if game_id and game_id in seen_ids:
                 continue
             if game.get("status") != "final":
@@ -63,8 +67,10 @@ def fetch_current_nba_results(api_key=None, season=2026, max_pages=30, session=N
             # postseason games, not preseason exhibitions.
             if game.get("season_type") == "preseason":
                 continue
-            home = game.get("home_team") or {}
-            away = game.get("away_team") or {}
+            home = game.get("home_team")
+            away = game.get("away_team")
+            if not isinstance(home, dict) or not isinstance(away, dict):
+                continue
             home_name = str(home.get("name") or "").strip()
             away_name = str(away.get("name") or "").strip()
             home_code = _team_code(home_name, home.get("abbreviation"))
