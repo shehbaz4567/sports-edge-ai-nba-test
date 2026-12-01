@@ -74,8 +74,6 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
                     ):
                         raise RuntimeError("Odds provider returned malformed market data.")
                     outcomes = market.get("outcomes", [])
-                    if len(outcomes) < 2:
-                        raise RuntimeError("Odds provider returned an incomplete market.")
                     outcome_names = set()
                     for outcome in outcomes:
                         if not isinstance(outcome, dict):
@@ -93,6 +91,8 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
                             raise RuntimeError("Odds provider returned malformed outcome data.") from None
                         if not math.isfinite(numeric_price) or numeric_price <= 1.0:
                             raise RuntimeError("Odds provider returned malformed outcome data.")
+                    if len(outcomes) < 2:
+                        raise RuntimeError("Odds provider returned an incomplete market.")
         return payload
     except requests.RequestException as exc:
         # Request exceptions can include the full request URL, including the API key.
