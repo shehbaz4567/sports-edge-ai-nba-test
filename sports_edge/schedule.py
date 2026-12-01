@@ -34,26 +34,29 @@ def add_team_rest_features(games: pd.DataFrame) -> pd.DataFrame:
     home_known: dict[int, bool] = {}
     away_known: dict[int, bool] = {}
 
-    for _, row in data.iterrows():
-        idx = int(row["_original_order"])
-        game_date = row["_date"]
-        home = str(row["home_team"])
-        away = str(row["away_team"])
-        if home == away:
-            raise ValueError("A team cannot play itself.")
-        for team, rest_map, b2b_map, known_map in (
-            (home, home_rest, home_b2b, home_known),
-            (away, away_rest, away_b2b, away_known),
-        ):
-            previous = last_game.get(team)
-            known = previous is not None
-            days_since = 7 if previous is None else max(0, (game_date - previous).days)
-            rest_map[idx] = min(7, max(0, days_since - 1)) if known else 7
-            b2b_map[idx] = bool(known and days_since == 1)
-            known_map[idx] = known
-        # Update only after both pre-game features have been computed.
-        last_game[home] = game_date
-        last_game[away] = game_date
+    # All games on a calendar date share the same pre-date schedule snapshot.
+    for game_date, day_games in data.groupby("_date", sort=True):
+        day_updates: set[str] = set()
+        for _, row in day_games.iterrows():
+            idx = int(row["_original_order"])
+            home = str(row["home_team"])
+            away = str(row["away_team"])
+            if home == away:
+                raise ValueError("A team cannot play itself.")
+            for team, rest_map, b2b_map, known_map in (
+                (home, home_rest, home_b2b, home_known),
+                (away, away_rest, away_b2b, away_known),
+            ):
+                previous = last_game.get(team)
+                known = previous is not None
+                days_since = 7 if previous is None else max(0, (game_date - previous).days)
+                rest_map[idx] = min(7, max(0, days_since - 1)) if known else 7
+                b2b_map[idx] = bool(known and days_since == 1)
+                known_map[idx] = known
+            day_updates.update((home, away))
+        # No same-day game can become another game's prior game.
+        for team in day_updates:
+            last_game[team] = game_date
 
     data["home_rest_days"] = data["_original_order"].map(home_rest)
     data["away_rest_days"] = data["_original_order"].map(away_rest)
