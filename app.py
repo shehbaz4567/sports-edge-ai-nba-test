@@ -405,7 +405,12 @@ with tab6:
     if holdout:
         st.subheader(f"Out-of-sample test — season {holdout['test_season']}")
         h1, h2, h3 = st.columns(3)
-        h1.metric("Elo accuracy", f"{holdout['accuracy']*100:.1f}%", f"{(holdout['accuracy']-holdout['baseline_accuracy'])*100:+.1f} pp vs baseline")
+        if holdout["accuracy"] is None or holdout["baseline_accuracy"] is None:
+            h1.metric("Elo accuracy", "N/A")
+            accuracy_delta = None
+        else:
+            accuracy_delta = (holdout["accuracy"] - holdout["baseline_accuracy"]) * 100
+            h1.metric("Elo accuracy", f"{holdout['accuracy']*100:.1f}%", f"{accuracy_delta:+.1f} pp vs baseline")
         h2.metric("Elo Brier score", f"{holdout['brier_score']:.4f}", f"{holdout['brier_score']-holdout['baseline_brier_score']:+.4f} vs baseline", delta_color="inverse")
         h3.metric("Elo log loss", f"{holdout['log_loss']:.4f}", f"{holdout['log_loss']-holdout['baseline_log_loss']:+.4f} vs baseline", delta_color="inverse")
         st.caption(f"Trained on {holdout['training_games']:,} earlier games. Tested on {holdout['games_tested']:,} games from {holdout['test_start'].date()} to {holdout['test_end'].date()}. Ratings are regressed toward 1500 between seasons (75% carryover assumption); each test result updates ratings only after its prediction. Rest-day, back-to-back, and prior-five-game form columns are pre-game diagnostics and are not yet used to adjust Elo probabilities.")
