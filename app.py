@@ -418,7 +418,14 @@ with tab6:
                 walk_forward = evaluate_walk_forward(
                     history, first_test_season=first_walk_forward_season
                 )
-            st.session_state["nba_elo_ratings"] = regress_ratings_to_mean(report["final_ratings"], carryover=0.75)
+            if load_current_season:
+                # backtest_games already applied the offseason carryover before
+                # current-season games; do not regress current-season ratings twice.
+                st.session_state["nba_elo_ratings"] = report["final_ratings"]
+                st.session_state["nba_elo_model_note"] = "Current-season ratings include completed games; prior-season ratings were regressed 75% toward their previous values at the season boundary."
+            else:
+                st.session_state["nba_elo_ratings"] = regress_ratings_to_mean(report["final_ratings"], carryover=0.75)
+                st.session_state["nba_elo_model_note"] = "Historical-only ratings are regressed 75% toward their previous values as an offseason carryover assumption."
             st.session_state["nba_elo_teams"] = list(report["final_ratings"].keys())
             st.session_state["nba_elo_report"] = report
             st.session_state["nba_elo_holdout"] = holdout
@@ -505,7 +512,8 @@ with tab6:
             st.error(f"Live model comparison is disabled: these ratings are {ratings_age} days old (last historical game: {ratings_as_of}). Refresh the model with current-season results before comparing it with live odds.")
         else:
             st.caption(f"Ratings snapshot: {ratings_as_of} ({ratings_age} days old).")
-        st.caption("This is a model-versus-market comparison, not a betting recommendation. Ratings are derived from the latest completed games in the loaded dataset and regressed 25% toward league average as an experimental offseason adjustment. Comparisons are disabled when the latest game is more than 30 days old.")
+        model_note = st.session_state.get("nba_elo_model_note", "Reload the model to confirm its rating methodology.")
+        st.caption("This is a model-versus-market comparison, not a betting recommendation. " + model_note + " Comparisons are disabled when the latest game is more than 30 days old.")
         comparison_key = config_value("ODDS_API_KEY")
         if not ratings_fresh:
             st.info("No model-versus-market edge or expected-value output is shown until current-season ratings are available.")
