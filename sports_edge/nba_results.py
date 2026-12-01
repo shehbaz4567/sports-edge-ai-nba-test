@@ -49,6 +49,10 @@ def fetch_current_nba_results(api_key=None, season=2026, max_pages=30, session=N
         for game in payload:
             if not isinstance(game, dict):
                 continue
+            if game.get("league") not in (None, "nba"):
+                continue
+            if game.get("season") is not None and str(game.get("season")) != str(season):
+                continue
             game_id = game.get("game_id")
             if game_id and game_id in seen_ids:
                 continue
