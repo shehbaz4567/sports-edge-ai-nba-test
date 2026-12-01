@@ -58,7 +58,12 @@ def _fit_logistic(x: np.ndarray, y: np.ndarray, ridge: float = 1.0,
         raise ValueError("x must be a nonempty two-dimensional feature matrix.")
     if y_array.ndim != 1 or len(y_array) != x_array.shape[0]:
         raise ValueError("y must be a one-dimensional outcome array matching x.")
-    if x_array.dtype.kind == "b" or y_array.dtype.kind == "b":
+    if (
+        x_array.dtype.kind == "b"
+        or y_array.dtype.kind == "b"
+        or any(isinstance(value, (bool, np.bool_)) for value in x_array.flat)
+        or any(isinstance(value, (bool, np.bool_)) for value in y_array.flat)
+    ):
         raise ValueError("Feature values and outcomes must be numeric, not boolean.")
     try:
         x_array = x_array.astype(float)
