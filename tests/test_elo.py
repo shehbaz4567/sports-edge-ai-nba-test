@@ -156,3 +156,5 @@ def test_holdout_rest_features_carry_forward_from_training_games():
     row = result["predictions"].iloc[0]
     assert row["away_rest_history_known"]
     assert row["away_back_to_back"]
+    assert row["away_recent_games"] == 1
+    assert row["away_recent_win_rate"] == 1.0
