@@ -205,55 +205,49 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
     if training.empty or testing.empty:
         raise ValueError(f"Need both earlier training seasons and season {test_season} test games.")
 
+    training["_elo_day"] = training["date"].dt.floor("D")
+    testing["_elo_day"] = testing["date"].dt.floor("D")
     ratings: dict[str, float] = {}
     previous_season = None
-    for game in training.itertuples(index=False):
-        season = int(game.season)
+    for _, day_games in training.groupby(["_elo_day", "season"], sort=True):
+        season = int(day_games["season"].iloc[0])
         if previous_season is not None and season != previous_season:
             ratings = regress_ratings_to_mean(ratings, offseason_carryover)
         previous_season = season
-        home, away = str(game.home_team), str(game.away_team)
-        hs, aws = float(game.home_score), float(game.away_score)
-        neutral = bool(getattr(game, "neutral", False))
-        rh, ra = ratings.get(home, DEFAULT_RATING), ratings.get(away, DEFAULT_RATING)
-        p = win_probability(rh, ra, home_advantage, neutral)
-        actual = 1.0 if hs > aws else 0.0
-        change = k_factor * (actual - p)
-        ratings[home] = rh + change
-        ratings[away] = ra - change
+        _apply_batch_updates(day_games, ratings, k_factor, home_advantage)
 
     # Apply one offseason regression between the final training season and test season.
     if previous_season is not None and int(test_season) != previous_season:
         ratings = regress_ratings_to_mean(ratings, offseason_carryover)
     rows: list[dict[str, Any]] = []
-    for game in testing.itertuples(index=False):
-        home, away = str(game.home_team), str(game.away_team)
-        hs, aws = float(game.home_score), float(game.away_score)
-        neutral = bool(getattr(game, "neutral", False))
-        rh, ra = ratings.get(home, DEFAULT_RATING), ratings.get(away, DEFAULT_RATING)
-        p = win_probability(rh, ra, home_advantage, neutral)
-        actual = 1.0 if hs > aws else 0.0
-        rows.append({
-            "date": game.date, "home_team": home, "away_team": away,
-            "home_score": hs, "away_score": aws, "neutral": neutral,
-            "home_rest_days": int(game.home_rest_days),
-            "away_rest_days": int(game.away_rest_days),
-            "home_back_to_back": bool(game.home_back_to_back),
-            "away_back_to_back": bool(game.away_back_to_back),
-            "home_rest_history_known": bool(game.home_rest_history_known),
-            "away_rest_history_known": bool(game.away_rest_history_known),
-            "home_recent_win_rate": float(game.home_recent_win_rate),
-            "away_recent_win_rate": float(game.away_recent_win_rate),
-            "home_recent_point_diff": float(game.home_recent_point_diff),
-            "away_recent_point_diff": float(game.away_recent_point_diff),
-            "home_recent_games": int(game.home_recent_games),
-            "away_recent_games": int(game.away_recent_games),
-            "home_win_probability": p, "actual_home_win": actual,
-            "predicted_home_win": int(p >= 0.5),
-        })
-        change = k_factor * (actual - p)
-        ratings[home] = rh + change
-        ratings[away] = ra - change
+    for _, day_games in testing.groupby("_elo_day", sort=True):
+        # Every held-out game on a calendar date sees the same pre-date ratings.
+        for game in day_games.itertuples(index=False):
+            home, away = str(game.home_team), str(game.away_team)
+            hs, aws = float(game.home_score), float(game.away_score)
+            neutral = bool(getattr(game, "neutral", False))
+            rh, ra = ratings.get(home, DEFAULT_RATING), ratings.get(away, DEFAULT_RATING)
+            p = win_probability(rh, ra, home_advantage, neutral)
+            actual = 1.0 if hs > aws else (0.0 if hs < aws else 0.5)
+            rows.append({
+                "date": game.date, "home_team": home, "away_team": away,
+                "home_score": hs, "away_score": aws, "neutral": neutral,
+                "home_rest_days": int(game.home_rest_days),
+                "away_rest_days": int(game.away_rest_days),
+                "home_back_to_back": bool(game.home_back_to_back),
+                "away_back_to_back": bool(game.away_back_to_back),
+                "home_rest_history_known": bool(game.home_rest_history_known),
+                "away_rest_history_known": bool(game.away_rest_history_known),
+                "home_recent_win_rate": float(game.home_recent_win_rate),
+                "away_recent_win_rate": float(game.away_recent_win_rate),
+                "home_recent_point_diff": float(game.home_recent_point_diff),
+                "away_recent_point_diff": float(game.away_recent_point_diff),
+                "home_recent_games": int(game.home_recent_games),
+                "away_recent_games": int(game.away_recent_games),
+                "home_win_probability": p, "actual_home_win": actual,
+                "predicted_home_win": int(p >= 0.5),
+            })
+        _apply_batch_updates(day_games, ratings, k_factor, home_advantage)
 
     predictions = pd.DataFrame(rows)
     probs = predictions["home_win_probability"].clip(1e-15, 1.0 - 1e-15)
