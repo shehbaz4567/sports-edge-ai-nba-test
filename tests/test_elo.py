@@ -1,3 +1,4 @@
+import pytest
 import pandas as pd
 
 from sports_edge.elo import backtest_games, predict_matchup, update_ratings, win_probability
