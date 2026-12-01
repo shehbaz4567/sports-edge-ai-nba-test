@@ -13,8 +13,12 @@ A multi-sport opportunity evaluation dashboard with paper-bet tracking and conse
 - No profit is guaranteed. A positive expected value is only meaningful if the probability estimate is calibrated. The minimum-edge filter compares the estimated win probability with the odds' break-even probability; expected value is reported separately.
 - Do not store sportsbook passwords, cookies, payment details or account credentials here.
 
-## NBA Elo baseline
-Use **Load free NBA historical dataset** in the NBA Elo lab tab. The app downloads the public CSV from `MrBridgeHQ/mrbridge-datasets` (2016–17 through 2025–26 seasons) and normalizes the score columns. It processes games chronologically, predicts each game before updating ratings, accounts for neutral-site games, and reports accuracy, Brier score and log loss. It is a basic team-strength baseline only; it does not yet include injuries, rest, lineups, player stats or market calibration. The dataset is a third-party community dataset; inspect its provenance and corrections before relying on it.
+## NBA Elo and feature evaluation
+Use **Load free NBA historical dataset** in the NBA Elo lab tab. The app downloads the public CSV from `MrBridgeHQ/mrbridge-datasets` (2016–17 through 2025–26 seasons) and normalizes the score columns. It processes games chronologically, predicts each game before updating ratings, accounts for neutral-site games, and reports accuracy, Brier score and log loss.
+
+The backtest also records pre-game rest days, back-to-back flags, and prior-five-game win rate/point differential. Same-calendar-day results are batched so one game cannot leak into another game's features. These diagnostics are not automatically treated as predictive signals. The separate feature-evaluation experiment fits a regularized logistic adjustment using earlier seasons only, then compares it with the Elo probabilities on a later untouched season. Scaling and coefficients are learned before the test season; the adjustment stays fixed during that season while Elo ratings update after each completed game. Review Brier score and log loss (lower is better), not accuracy alone. A single historical holdout is not proof of future performance or betting profitability.
+
+The dataset is a third-party community dataset; inspect its provenance and corrections before relying on it. The current experiment does not include injuries, lineups, player-level stats, or a calibrated sportsbook-market model.
 
 ## Optional PostgreSQL storage (Neon or another PostgreSQL host)
 
