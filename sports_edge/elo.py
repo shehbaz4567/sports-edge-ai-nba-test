@@ -2,7 +2,8 @@
 
 Input data must contain one row per completed game with:
 date, home_team, away_team, home_score, away_score.
-Predictions are generated BEFORE each game's result is applied.
+Games on the same calendar date share one pre-date rating snapshot; results
+from that date are applied only after every prediction for the date is recorded.
 """
 from __future__ import annotations
 
