@@ -7,6 +7,7 @@ from sports_edge.storage import init_db, add_bet, load_bets, update_result, bank
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
+from sports_edge.feature_eval import evaluate_feature_model
 from sports_edge.market import two_way_market, compare_model_to_market, summarize_book_quotes
 from sports_edge.datasets import load_nba_history, nba_team_code
 
@@ -383,11 +384,14 @@ with tab6:
             with st.spinner("Downloading and testing historical NBA games..."):
                 history = load_nba_history()
                 report = backtest_games(history)
-                holdout = backtest_holdout(history, test_season=int(history["season"].max()))
+                test_season = int(history["season"].max())
+                holdout = backtest_holdout(history, test_season=test_season)
+                feature_evaluation = evaluate_feature_model(history, test_season=test_season)
             st.session_state["nba_elo_ratings"] = regress_ratings_to_mean(report["final_ratings"], carryover=0.75)
             st.session_state["nba_elo_teams"] = list(report["final_ratings"].keys())
             st.session_state["nba_elo_report"] = report
             st.session_state["nba_elo_holdout"] = holdout
+            st.session_state["nba_feature_evaluation"] = feature_evaluation
             st.success(f"Loaded and tested {report['games_tested']:,} completed games.")
         except Exception as exc:
             st.error(f"Could not load the historical dataset: {exc}")
@@ -401,6 +405,21 @@ with tab6:
         h3.metric("Elo log loss", f"{holdout['log_loss']:.4f}", f"{holdout['log_loss']-holdout['baseline_log_loss']:+.4f} vs baseline", delta_color="inverse")
         st.caption(f"Trained on {holdout['training_games']:,} earlier games. Tested on {holdout['games_tested']:,} games from {holdout['test_start'].date()} to {holdout['test_end'].date()}. Ratings are regressed toward 1500 between seasons (75% carryover assumption); each test result updates ratings only after its prediction. Rest-day, back-to-back, and prior-five-game form columns are pre-game diagnostics and are not yet used to adjust Elo probabilities.")
         st.dataframe(holdout["predictions"].tail(20), use_container_width=True, hide_index=True)
+
+    feature_evaluation = st.session_state.get("nba_feature_evaluation")
+    if feature_evaluation:
+        st.subheader(f"Do rest and recent form improve predictions? — season {feature_evaluation['test_season']}")
+        st.caption(f"Fit on {feature_evaluation['training_games']:,} earlier decisive games; evaluated on {feature_evaluation['test_games']:,} decisive games in the untouched test season. The adjustment is frozen before the test season; Elo ratings continue updating only after each game.")
+        baseline = feature_evaluation["baseline"]
+        adjusted = feature_evaluation["feature_model"]
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Brier score", f"{adjusted['brier_score']:.4f}", f"{adjusted['brier_score']-baseline['brier_score']:+.4f} vs Elo", delta_color="inverse")
+        c2.metric("Log loss", f"{adjusted['log_loss']:.4f}", f"{adjusted['log_loss']-baseline['log_loss']:+.4f} vs Elo", delta_color="inverse")
+        c3.metric("Accuracy", f"{adjusted['accuracy']*100:.1f}%", f"{(adjusted['accuracy']-baseline['accuracy'])*100:+.1f} pp vs Elo")
+        st.caption("Lower Brier score and log loss are better. A positive metric delta is not automatically an improvement; this is one historical holdout, not proof of future profitability.")
+        with st.expander("Learned feature coefficients"):
+            st.json(feature_evaluation["coefficients"])
+        st.dataframe(feature_evaluation["predictions"].tail(20), use_container_width=True, hide_index=True)
 
     saved_ratings = st.session_state.get("nba_elo_ratings", {})
     saved_teams = st.session_state.get("nba_elo_teams", [])
