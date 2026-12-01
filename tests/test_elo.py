@@ -229,3 +229,27 @@ def test_backtest_discards_nonfinite_and_negative_scores():
     result = backtest_games(games)
     assert result["games_tested"] == 1
     assert result["predictions"].iloc[0]["home_team"] == "E"
+
+
+
+def test_backtests_reject_invalid_elo_configuration():
+    from sports_edge.elo import backtest_holdout
+
+    games = pd.DataFrame([
+        {"season": 2024, "date": "2024-01-01", "home_team": "A", "away_team": "B",
+         "home_score": 100, "away_score": 90},
+        {"season": 2025, "date": "2025-01-01", "home_team": "A", "away_team": "B",
+         "home_score": 100, "away_score": 90},
+    ])
+    for kwargs in (
+        {"k_factor": float("nan")},
+        {"k_factor": 0},
+        {"home_advantage": float("inf")},
+        {"home_advantage": -1},
+        {"offseason_carryover": float("nan")},
+        {"offseason_carryover": 1.1},
+    ):
+        with pytest.raises(ValueError):
+            backtest_games(games, **kwargs)
+        with pytest.raises(ValueError):
+            backtest_holdout(games, test_season=2025, **kwargs)
