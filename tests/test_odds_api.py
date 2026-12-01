@@ -136,3 +136,36 @@ def test_rejects_bookmaker_missing_identity(monkeypatch):
     monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
     with pytest.raises(RuntimeError, match="bookmaker data"):
         fetch_odds("basketball_nba", api_key="key")
+
+ 
+def test_rejects_invalid_event_start_time(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "not-a-date"}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="invalid start time"):
+        fetch_odds("basketball_nba", api_key="key")
+
+
+def test_rejects_timezone_free_event_start_time(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00"}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="timezone-free"):
+        fetch_odds("basketball_nba", api_key="key")
+
+
+def test_rejects_event_with_same_home_and_away_team(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"id": "event-1", "home_team": "Same", "away_team": "same", "commence_time": "2026-12-01T00:00:00Z"}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="duplicate teams"):
+        fetch_odds("basketball_nba", api_key="key")
