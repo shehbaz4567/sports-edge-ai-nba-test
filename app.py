@@ -7,6 +7,7 @@ from sports_edge.storage import init_db, add_bet, load_bets, update_result, bank
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
+from sports_edge.market import two_way_market, compare_model_to_market
 from sports_edge.datasets import load_nba_history, nba_team_code
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
@@ -446,20 +447,29 @@ with tab6:
                             h2h = next((m for m in book.get("markets", []) if m.get("key") == "h2h"), None)
                             if not h2h:
                                 continue
-                            prices = {outcome.get("name"): outcome.get("price") for outcome in h2h.get("outcomes", [])}
-                            home_odds, away_odds = prices.get(home_name), prices.get(away_name)
-                            if not home_odds or not away_odds or home_odds <= 1 or away_odds <= 1:
+                            try:
+                                market = two_way_market(h2h.get("outcomes", []), home_name, away_name)
+                                home_comparison = compare_model_to_market(
+                                    model_p, market["no_vig_first_probability"], market["first_odds"]
+                                )
+                                away_comparison = compare_model_to_market(
+                                    1.0 - model_p, market["no_vig_second_probability"], market["second_odds"]
+                                )
+                            except (TypeError, ValueError):
+                                # Skip incomplete, duplicate, or invalid two-way prices.
                                 continue
-                            raw_home, raw_away = 1 / home_odds, 1 / away_odds
-                            no_vig_home = raw_home / (raw_home + raw_away)
                             comparison_rows.append({
                                 "Event": f"{away_name} at {home_name}",
                                 "Bookmaker": book.get("title", ""),
-                                "Home odds": home_odds,
-                                "Away odds": away_odds,
+                                "Home odds": market["first_odds"],
+                                "Away odds": market["second_odds"],
                                 "Elo home probability": round(model_p * 100, 1),
-                                "Market home probability (no-vig)": round(no_vig_home * 100, 1),
-                                "Model-market gap (pp)": round((model_p - no_vig_home) * 100, 1)
+                                "Market home probability (no-vig)": round(market["no_vig_first_probability"] * 100, 1),
+                                "Home model-market gap (pp)": round(home_comparison["model_market_gap"] * 100, 1),
+                                "Away model-market gap (pp)": round(away_comparison["model_market_gap"] * 100, 1),
+                                "Market overround (%)": round(market["vig_percent"], 2),
+                                "Home model EV at listed odds (%)": round(home_comparison["expected_value_per_unit"] * 100, 2),
+                                "Away model EV at listed odds (%)": round(away_comparison["expected_value_per_unit"] * 100, 2),
                             })
                     st.session_state["nba_odds_comparison"] = comparison_rows
                     st.session_state["nba_odds_unmatched"] = unmatched_events
