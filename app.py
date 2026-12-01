@@ -7,7 +7,7 @@ from sports_edge.storage import init_db, add_bet, load_bets, update_result, bank
 from sports_edge.notify import send_ntfy
 from sports_edge.odds_api import fetch_odds, SPORT_KEYS
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
-from sports_edge.market import two_way_market, compare_model_to_market
+from sports_edge.market import two_way_market, compare_model_to_market, summarize_book_quotes
 from sports_edge.datasets import load_nba_history, nba_team_code
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
@@ -481,6 +481,35 @@ with tab6:
             if comparison_rows:
                 st.dataframe(pd.DataFrame(comparison_rows), use_container_width=True, hide_index=True)
                 st.caption("No-vig probabilities normalize the two-way market. Overround estimates the bookmaker margin. Model EV is calculated separately from the Elo probability and listed odds; it is highly sensitive to model error and is not a betting recommendation or evidence of a durable edge.")
+
+                st.markdown("**Multi-book market snapshot**")
+                consensus_rows = []
+                comparison_frame = pd.DataFrame(comparison_rows)
+                for event_name, event_frame in comparison_frame.groupby("Event", sort=True):
+                    quotes = [{
+                        "bookmaker": row["Bookmaker"],
+                        "no_vig_first_probability": float(row["Market home probability (no-vig)"]) / 100.0,
+                        "first_odds": float(row["Home odds"]),
+                        "second_odds": float(row["Away odds"]),
+                    } for _, row in event_frame.iterrows()]
+                    try:
+                        snapshot = summarize_book_quotes(quotes)
+                    except (TypeError, ValueError, KeyError):
+                        continue
+                    consensus_rows.append({
+                        "Event": event_name,
+                        "Books": snapshot["book_count"],
+                        "Median market home probability (%)": round(snapshot["median_no_vig_first_probability"] * 100, 1),
+                        "Market probability range (%)": (
+                            f"{snapshot['min_no_vig_first_probability'] * 100:.1f}–"
+                            f"{snapshot['max_no_vig_first_probability'] * 100:.1f}"
+                        ),
+                        "Best home price": snapshot["best_first_odds"],
+                        "Best away price": snapshot["best_second_odds"],
+                    })
+                if consensus_rows:
+                    st.dataframe(pd.DataFrame(consensus_rows), use_container_width=True, hide_index=True)
+                    st.caption("Consensus is the median no-vig probability across returned bookmaker quotes. Best prices are shown independently for each side; they may come from different bookmakers. This snapshot is descriptive and may contain stale or non-executable prices.")
             unmatched = st.session_state.get("nba_odds_unmatched", [])
             if unmatched:
                 st.caption("Events not matched to historical team codes: " + "; ".join(unmatched[:8]))
