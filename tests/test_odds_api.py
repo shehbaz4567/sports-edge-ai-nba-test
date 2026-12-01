@@ -81,3 +81,25 @@ def test_invalid_json_response_is_reported_without_provider_details(monkeypatch)
     with pytest.raises(RuntimeError, match="invalid JSON") as exc:
         fetch_odds("basketball_nba", api_key="key")
     assert "decoder details" not in str(exc.value)
+
+
+def test_rejects_malformed_nested_odds_event(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"markets": "not-a-list"}]}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="bookmaker data"):
+        fetch_odds("basketball_nba", api_key="key")
+
+
+def test_rejects_event_missing_identity_fields(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"home_team": "Home", "away_team": "Away"}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="identifiers"):
+        fetch_odds("basketball_nba", api_key="key")
