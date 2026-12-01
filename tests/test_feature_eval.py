@@ -188,3 +188,27 @@ def test_calibration_table_rejects_invalid_bin_count():
     for bins in (0, -1, True, 1.5):
         with pytest.raises(ValueError, match="bins must be"):
             _calibration_table(probabilities, actuals, bins=bins)
+
+
+
+def test_logistic_fit_rejects_invalid_feature_matrices_and_labels():
+    import numpy as np
+    import pytest
+
+    from sports_edge.feature_eval import _fit_logistic
+
+    valid_x = np.array([[0.0], [1.0], [-1.0], [2.0]])
+    valid_y = np.array([0.0, 1.0, 0.0, 1.0])
+    invalid_cases = (
+        (np.array([[0.0], [float("nan")], [1.0], [2.0]]), valid_y),
+        (np.array([[0.0], [float("inf")], [1.0], [2.0]]), valid_y),
+        (np.array([[True], [False], [True], [False]]), valid_y),
+        (valid_x, np.array([0.0, 1.0, 0.0])),
+        (valid_x, np.array([0.0, 1.0, 2.0, 1.0])),
+        (valid_x, np.array([0.0, 0.0, 0.0, 0.0])),
+        (np.empty((0, 1)), np.array([])),
+        (np.empty((4, 0)), valid_y),
+    )
+    for x, y in invalid_cases:
+        with pytest.raises(ValueError):
+            _fit_logistic(x, y)
