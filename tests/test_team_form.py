@@ -55,7 +55,7 @@ def test_rejects_invalid_window_and_bad_scores():
 
 def test_same_day_results_do_not_leak_between_games():
     games = pd.DataFrame([
-        {"date": "2025-01-01", "home_team": "A", "away_team": "B", "home_score": 110, "away_score": 100},
+        {"date": "2025-01-01T18:00:00Z", "home_team": "A", "away_team": "B", "home_score": 110, "away_score": 100},
         {"date": "2025-01-01T22:00:00Z", "home_team": "C", "away_team": "A", "home_score": 90, "away_score": 100},
         {"date": "2025-01-02", "home_team": "A", "away_team": "D", "home_score": 100, "away_score": 95},
     ])
