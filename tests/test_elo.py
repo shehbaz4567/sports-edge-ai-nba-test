@@ -193,3 +193,24 @@ def test_holdout_batches_same_day_test_games_before_rating_updates():
     altered = backtest_holdout(changed, test_season=2025)["predictions"]
     assert original.iloc[1]["home_win_probability"] == altered.iloc[1]["home_win_probability"]
     assert original.iloc[2]["home_win_probability"] != altered.iloc[2]["home_win_probability"]
+
+
+
+def test_holdout_accuracy_excludes_tied_games():
+    from sports_edge.elo import backtest_holdout
+
+    games = pd.DataFrame([
+        {"season": 2024, "date": "2024-01-01", "home_team": "A", "away_team": "B",
+         "home_score": 100, "away_score": 90, "neutral": False},
+        {"season": 2025, "date": "2025-01-01", "home_team": "A", "away_team": "B",
+         "home_score": 100, "away_score": 100, "neutral": False},
+        {"season": 2025, "date": "2025-01-02", "home_team": "C", "away_team": "D",
+         "home_score": 90, "away_score": 100, "neutral": False},
+    ])
+    result = backtest_holdout(games, test_season=2025)
+    decisive = result["predictions"].query("actual_home_win in [0.0, 1.0]")
+    expected = (
+        decisive["predicted_home_win"] == decisive["actual_home_win"]
+    ).mean()
+    assert result["accuracy"] == expected
+    assert result["accuracy"] in (0.0, 1.0)
