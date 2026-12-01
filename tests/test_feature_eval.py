@@ -94,8 +94,8 @@ def test_walk_forward_evaluates_multiple_seasons_separately():
     assert result["last_test_season"] == 2026
     assert result["test_games"] == 260
     assert list(result["season_results"]["season"]) == [2025, 2026]
-    assert set(result["baseline"]) == {"accuracy", "brier_score", "log_loss"}
-    assert set(result["feature_model"]) == {"accuracy", "brier_score", "log_loss"}
+    assert set(result["baseline"]) == {"accuracy", "brier_score", "log_loss", "expected_calibration_error"}
+    assert set(result["feature_model"]) == {"accuracy", "brier_score", "log_loss", "expected_calibration_error"}
 
 
 def test_walk_forward_does_not_use_future_season_results_for_earlier_fit():
