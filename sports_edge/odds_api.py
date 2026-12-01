@@ -47,10 +47,22 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
             if not isinstance(bookmakers, list):
                 raise RuntimeError("Odds provider returned malformed bookmaker data.")
             for bookmaker in bookmakers:
-                if not isinstance(bookmaker, dict) or not isinstance(bookmaker.get("markets", []), list):
+                if (
+                    not isinstance(bookmaker, dict)
+                    or not isinstance(bookmaker.get("markets", []), list)
+                    or not isinstance(bookmaker.get("key"), str)
+                    or not bookmaker["key"].strip()
+                    or not isinstance(bookmaker.get("title"), str)
+                    or not bookmaker["title"].strip()
+                ):
                     raise RuntimeError("Odds provider returned malformed bookmaker data.")
                 for market in bookmaker.get("markets", []):
-                    if not isinstance(market, dict) or not isinstance(market.get("outcomes", []), list):
+                    if (
+                        not isinstance(market, dict)
+                        or not isinstance(market.get("outcomes", []), list)
+                        or not isinstance(market.get("key"), str)
+                        or not market["key"].strip()
+                    ):
                         raise RuntimeError("Odds provider returned malformed market data.")
                     for outcome in market.get("outcomes", []):
                         if not isinstance(outcome, dict):
