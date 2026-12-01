@@ -298,3 +298,17 @@ def test_date_bootstrap_normalizes_same_calendar_day_and_validates_seed():
         _paired_date_bootstrap(predictions, seed=-1)
     with pytest.raises(ValueError, match="non-negative integer"):
         _paired_date_bootstrap(predictions, seed=True)
+
+
+
+def test_feature_evaluation_rejects_invalid_season_selectors():
+    import pytest
+
+    from sports_edge.feature_eval import evaluate_walk_forward
+
+    for value in (True, 2025.5, "2025", 0, -1):
+        with pytest.raises(ValueError, match="positive integer season"):
+            evaluate_feature_model(_games(), test_season=value)
+    for value in (True, 2025.5, "2025", 0, -1):
+        with pytest.raises(ValueError, match="positive integer season"):
+            evaluate_walk_forward(_games(), first_test_season=value)
