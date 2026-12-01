@@ -54,3 +54,19 @@ def test_rejects_invalid_schedule_and_coefficients():
         add_team_rest_features(pd.DataFrame([{"date": "bad", "home_team": "A", "away_team": "B"}]))
     with pytest.raises(ValueError):
         rest_adjustment_elo(1, 2, False, False, float("nan"), 0)
+
+
+
+def test_same_day_games_share_the_same_prior_schedule_snapshot():
+    games = pd.DataFrame([
+        {"date": "2025-01-01", "home_team": "A", "away_team": "B"},
+        {"date": "2025-01-01", "home_team": "C", "away_team": "A"},
+        {"date": "2025-01-02", "home_team": "A", "away_team": "D"},
+    ])
+    result = add_team_rest_features(games)
+    # The second Jan 1 row must not treat the first Jan 1 row as prior history.
+    assert not result.iloc[1]["home_rest_history_known"]  # C
+    assert not result.iloc[1]["away_rest_history_known"]  # A
+    # The Jan 2 game sees Jan 1 as the previous calendar date.
+    assert result.iloc[2]["home_back_to_back"]
+    assert result.iloc[2]["home_rest_days"] == 0
