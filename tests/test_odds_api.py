@@ -88,7 +88,7 @@ def test_rejects_malformed_nested_odds_event(monkeypatch):
         def raise_for_status(self):
             return None
         def json(self):
-            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"markets": "not-a-list"}]}]
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"key": "book", "title": "Book", "markets": "not-a-list"}]}]
     monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
     with pytest.raises(RuntimeError, match="bookmaker data"):
         fetch_odds("basketball_nba", api_key="key")
@@ -110,7 +110,7 @@ def test_rejects_invalid_nested_outcome_price(monkeypatch):
         def raise_for_status(self):
             return None
         def json(self):
-            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"markets": [{"outcomes": [{"name": "Home", "price": float("nan")}]}]}]}]
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"key": "book", "title": "Book", "markets": [{"key": "h2h", "outcomes": [{"name": "Home", "price": float("nan")}]}]}]}]
     monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
     with pytest.raises(RuntimeError, match="outcome data"):
         fetch_odds("basketball_nba", api_key="key")
@@ -121,7 +121,18 @@ def test_rejects_malformed_nested_outcome(monkeypatch):
         def raise_for_status(self):
             return None
         def json(self):
-            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"markets": [{"outcomes": ["Home"]}]}]}]
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"key": "book", "title": "Book", "markets": [{"key": "h2h", "outcomes": ["Home"]}]}]}]
     monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
     with pytest.raises(RuntimeError, match="outcome data"):
+        fetch_odds("basketball_nba", api_key="key")
+
+ 
+def test_rejects_bookmaker_missing_identity(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"markets": []}]}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="bookmaker data"):
         fetch_odds("basketball_nba", api_key="key")
