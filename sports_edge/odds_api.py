@@ -1,5 +1,6 @@
 """Starter adapter for The Odds API. Does not guarantee FanDuel Canada markets."""
 import os
+import math
 import requests
 
 BASE = "https://api.the-odds-api.com/v4"
@@ -51,6 +52,18 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
                 for market in bookmaker.get("markets", []):
                     if not isinstance(market, dict) or not isinstance(market.get("outcomes", []), list):
                         raise RuntimeError("Odds provider returned malformed market data.")
+                    for outcome in market.get("outcomes", []):
+                        if not isinstance(outcome, dict):
+                            raise RuntimeError("Odds provider returned malformed outcome data.")
+                        name, price = outcome.get("name"), outcome.get("price")
+                        if not isinstance(name, str) or not name.strip() or isinstance(price, bool):
+                            raise RuntimeError("Odds provider returned malformed outcome data.")
+                        try:
+                            numeric_price = float(price)
+                        except (TypeError, ValueError):
+                            raise RuntimeError("Odds provider returned malformed outcome data.") from None
+                        if not math.isfinite(numeric_price) or numeric_price <= 1.0:
+                            raise RuntimeError("Odds provider returned malformed outcome data.")
         return payload
     except requests.RequestException as exc:
         # Request exceptions can include the full request URL, including the API key.
