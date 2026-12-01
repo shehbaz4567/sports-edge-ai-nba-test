@@ -122,3 +122,29 @@ def test_fetch_ignores_non_nba_or_wrong_season_records():
     result = fetch_current_nba_results("key", season=2026, session=FakeSession({0: [other_league, wrong_season, current]}))
     assert len(result) == 1
     assert result.iloc[0]["home_team"] == "BOS"
+
+
+def test_fetch_skips_non_finite_negative_tied_scores_and_invalid_dates():
+    invalid = [
+        game("nan-score", home_score=float("nan")),
+        game("infinite-score", away_score=float("inf")),
+        game("negative-score", home_score=-1),
+        game("tied-final", home_score=100, away_score=100),
+        game("invalid-date"),
+    ]
+    invalid[-1]["date"] = "not-a-date"
+    result = fetch_current_nba_results(
+        "key", session=FakeSession({0: invalid + [game("valid")]})
+    )
+    assert len(result) == 1
+    assert result.iloc[0]["home_score"] == 110
+
+
+def test_invalid_duplicate_does_not_hide_later_valid_game():
+    scheduled_duplicate = game("same", status="scheduled")
+    final_duplicate = game("same", status="final")
+    result = fetch_current_nba_results(
+        "key", session=FakeSession({0: [scheduled_duplicate, final_duplicate]})
+    )
+    assert len(result) == 1
+    assert result.iloc[0]["home_team"] == "BOS"
