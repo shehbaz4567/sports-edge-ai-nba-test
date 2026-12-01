@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import math
 import requests
 import pandas as pd
 
@@ -56,8 +57,6 @@ def fetch_current_nba_results(api_key=None, season=2026, max_pages=30, session=N
             game_id = game.get("game_id")
             if game_id and game_id in seen_ids:
                 continue
-            if game_id:
-                seen_ids.add(game_id)
             if game.get("status") != "final":
                 continue
             # The historical Elo baseline is built from regular-season and
@@ -76,8 +75,16 @@ def fetch_current_nba_results(api_key=None, season=2026, max_pages=30, session=N
                 date = pd.to_datetime(game["date"], errors="raise", utc=True)
             except (KeyError, TypeError, ValueError):
                 continue
-            if not home_code or not away_code or home_code == away_code:
+            if (
+                not home_code or not away_code or home_code == away_code
+                or pd.isna(date)
+                or not math.isfinite(home_score) or not math.isfinite(away_score)
+                or home_score < 0 or away_score < 0
+                or home_score == away_score
+            ):
                 continue
+            if game_id:
+                seen_ids.add(game_id)
             rows.append({
                 "date": date,
                 "home_team": home_code,
