@@ -171,6 +171,7 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
     data["away_score"] = pd.to_numeric(data["away_score"], errors="coerce")
     data = data.dropna(subset=["season", "date", "home_team", "away_team", "home_score", "away_score"])
     data = data[data["home_team"] != data["away_team"]].sort_values("date", kind="stable")
+    data = add_team_rest_features(data)
     training = data[data["season"] < test_season]
     testing = data[data["season"] == test_season]
     if training.empty or testing.empty:
