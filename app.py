@@ -391,6 +391,14 @@ with tab6:
     load_historical = st.button("Load free NBA historical dataset", type="primary")
     load_current_season = st.button("Load historical + current NBA season results")
     if load_historical or load_current_season:
+        # Do not leave an old model visible if a requested refresh fails.
+        for state_key in (
+            "nba_elo_ratings", "nba_elo_teams", "nba_elo_report",
+            "nba_elo_holdout", "nba_feature_evaluation", "nba_walk_forward",
+            "nba_elo_as_of", "nba_elo_data_source", "nba_elo_model_note",
+            "nba_odds_comparison", "nba_odds_unmatched",
+        ):
+            st.session_state.pop(state_key, None)
         try:
             with st.spinner("Downloading and testing NBA games..."):
                 history = load_nba_history()
