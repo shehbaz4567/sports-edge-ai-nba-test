@@ -11,5 +11,15 @@ services:
       - NTFY_TOPIC=${NTFY_TOPIC:-}
     volumes:
       - sports_edge_data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 volumes:
   sports_edge_data:
