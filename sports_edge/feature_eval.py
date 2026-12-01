@@ -60,14 +60,48 @@ def _fit_logistic(x: np.ndarray, y: np.ndarray, ridge: float = 1.0,
     return beta
 
 
+def _calibration_table(probabilities: pd.Series, actuals: pd.Series,
+                       bins: int = 10) -> pd.DataFrame:
+    """Summarize predicted vs observed win rates in fixed probability bins."""
+    p = probabilities.astype(float).clip(0.0, 1.0)
+    y = actuals.astype(float)
+    edges = np.linspace(0.0, 1.0, bins + 1)
+    bucket = pd.cut(p, bins=edges, include_lowest=True, duplicates="drop")
+    frame = pd.DataFrame({"bucket": bucket, "probability": p, "actual": y})
+    summary = frame.groupby("bucket", observed=False).agg(
+        games=("actual", "size"),
+        mean_probability=("probability", "mean"),
+        observed_rate=("actual", "mean"),
+    ).reset_index()
+    summary = summary[summary["games"] > 0].copy()
+    summary["calibration_gap"] = summary["observed_rate"] - summary["mean_probability"]
+    return summary.drop(columns=["bucket"])
+
+
 def _metrics(probabilities: pd.Series, actuals: pd.Series) -> dict[str, float]:
     p = probabilities.clip(1e-15, 1.0 - 1e-15)
     y = actuals.astype(float)
+    calibration = _calibration_table(p, y)
+    ece = float(
+        (calibration["games"] * calibration["calibration_gap"].abs()).sum()
+        / max(int(calibration["games"].sum()), 1)
+    )
     return {
         "accuracy": float(((p >= 0.5).astype(int) == y).mean()),
         "brier_score": float(((p - y) ** 2).mean()),
         "log_loss": float((-(y * np.log(p) + (1.0 - y) * np.log(1.0 - p))).mean()),
+        "expected_calibration_error": ece,
     }
+
+
+def _calibration_comparison(baseline: pd.Series, adjusted: pd.Series,
+                            actuals: pd.Series) -> pd.DataFrame:
+    rows = []
+    for name, probabilities in (("Elo", baseline), ("Feature model", adjusted)):
+        table = _calibration_table(probabilities, actuals)
+        table.insert(0, "model", name)
+        rows.append(table)
+    return pd.concat(rows, ignore_index=True)
 
 
 def evaluate_feature_model(games: pd.DataFrame, test_season: int,
@@ -119,6 +153,9 @@ def evaluate_feature_model(games: pd.DataFrame, test_season: int,
         "test_games": int(len(y_test)),
         "baseline": _metrics(baseline, y_test),
         "feature_model": _metrics(pd.Series(adjusted, index=y_test.index), y_test),
+        "calibration": _calibration_comparison(
+            baseline, pd.Series(adjusted, index=y_test.index), y_test
+        ),
         "coefficients": {
             "intercept": float(coefficients[0]),
             **{name: float(value) for name, value in zip(FEATURES, coefficients[1:])},
@@ -182,6 +219,9 @@ def evaluate_walk_forward(games: pd.DataFrame, first_test_season: int | None = N
         "test_games": len(pooled),
         "baseline": _metrics(pooled["baseline_probability"], actuals),
         "feature_model": _metrics(pooled["feature_model_probability"], actuals),
+        "calibration": _calibration_comparison(
+            pooled["baseline_probability"], pooled["feature_model_probability"], actuals
+        ),
         "season_results": pd.DataFrame(season_rows),
         "predictions": pooled,
         "method": "Expanding walk-forward: each season's scaling and coefficients use earlier seasons only.",
