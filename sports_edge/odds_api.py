@@ -39,6 +39,18 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
             raise RuntimeError("Odds provider returned an unexpected response format. Check the API key, sport and plan.")
         if any(not isinstance(event, dict) for event in payload):
             raise RuntimeError("Odds provider returned malformed event data.")
+        for event in payload:
+            if not all(isinstance(event.get(field), str) and event[field].strip() for field in ("id", "home_team", "away_team", "commence_time")):
+                raise RuntimeError("Odds provider returned an event with missing or invalid identifiers.")
+            bookmakers = event.get("bookmakers", [])
+            if not isinstance(bookmakers, list):
+                raise RuntimeError("Odds provider returned malformed bookmaker data.")
+            for bookmaker in bookmakers:
+                if not isinstance(bookmaker, dict) or not isinstance(bookmaker.get("markets", []), list):
+                    raise RuntimeError("Odds provider returned malformed bookmaker data.")
+                for market in bookmaker.get("markets", []):
+                    if not isinstance(market, dict) or not isinstance(market.get("outcomes", []), list):
+                        raise RuntimeError("Odds provider returned malformed market data.")
         return payload
     except requests.RequestException as exc:
         # Request exceptions can include the full request URL, including the API key.
