@@ -19,3 +19,9 @@ def test_missing_future_and_invalid_snapshots_are_not_fresh():
     assert not model_is_fresh(None, today=date(2026, 11, 30))
     assert not model_is_fresh("not-a-date", today=date(2026, 11, 30))
     assert not model_is_fresh("2026-12-01", today=date(2026, 11, 30))
+
+
+def test_datetime_snapshot_is_supported():
+    from datetime import datetime, timezone
+
+    assert model_age_days(datetime(2026, 11, 29, 23, 0, tzinfo=timezone.utc), today=date(2026, 11, 30)) == 1
