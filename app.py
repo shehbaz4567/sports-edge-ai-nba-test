@@ -1,5 +1,6 @@
 import streamlit as st
 import hmac
+import os
 import pandas as pd
 from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
@@ -13,11 +14,20 @@ from sports_edge.datasets import load_nba_history, nba_team_code
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
+
+def config_value(name, default=""):
+    """Read deployment configuration from environment variables or Streamlit secrets."""
+    value = os.getenv(name, "").strip()
+    if value:
+        return value
+    try:
+        return str(st.secrets.get(name, default)).strip()
+    except Exception:
+        return default
+
+
 # The test repository and its Streamlit app are public; require a private app password.
-try:
-    app_password = st.secrets.get("APP_PASSWORD", "")
-except Exception:
-    app_password = ""
+app_password = config_value("APP_PASSWORD")
 if not app_password:
     st.error("App access is locked. The owner must add APP_PASSWORD to Streamlit Secrets before using this dashboard.")
     st.info("In Streamlit Community Cloud, open this app's Settings → Secrets and add: APP_PASSWORD = \"choose-a-long-unique-password\"")
@@ -179,8 +189,8 @@ with tab1:
                 st.warning(stake_error)
             elif st.button(f"Record ${stake:.2f} paper bet"):
                 add_bet(cand, stake)
-                if st.secrets.get("NTFY_TOPIC", ""):
-                    send_ntfy(st.secrets["NTFY_TOPIC"], f"Paper bet logged: {cand['sport']} — {cand['event']} — {cand['market']} — ${stake:.2f}")
+                if config_value("NTFY_TOPIC"):
+                    send_ntfy(config_value("NTFY_TOPIC"), f"Paper bet logged: {cand['sport']} — {cand['event']} — {cand['market']} — ${stake:.2f}")
                 st.success("Paper bet recorded. No money was wagered.")
                 st.rerun()
 
@@ -330,10 +340,7 @@ st.caption(f"Last dashboard refresh: {datetime.now().astimezone().strftime('%Y-%
 with tab5:
     st.subheader("Live odds feed — connection test")
     st.caption("This retrieves available odds from The Odds API. It does not predict winners, guarantee FanDuel Canada coverage, or place bets.")
-    try:
-        odds_key = st.secrets.get("ODDS_API_KEY", "")
-    except Exception:
-        odds_key = ""
+    odds_key = config_value("ODDS_API_KEY")
     if not odds_key:
         st.warning("No ODDS_API_KEY found in Streamlit Secrets. Add it under App settings → Secrets, then reboot the app.")
     else:
@@ -469,10 +476,7 @@ with tab6:
     if saved_teams:
         st.subheader("Compare offseason-adjusted Elo with available NBA odds")
         st.caption("This is a model-versus-market comparison, not a betting recommendation. Ratings start from the last historical season (ending April 2026) and are regressed 25% toward league average as an experimental offseason adjustment. They are not trained on 2026–27 results.")
-        try:
-            comparison_key = st.secrets.get("ODDS_API_KEY", "")
-        except Exception:
-            comparison_key = ""
+        comparison_key = config_value("ODDS_API_KEY")
         if not comparison_key:
             st.warning("To use this comparison, add ODDS_API_KEY to this test app under Manage app → Settings → Secrets. Secrets from your original Streamlit app are not copied automatically.")
         else:
