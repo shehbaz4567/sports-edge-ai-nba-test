@@ -73,6 +73,10 @@ def _validated_binary_inputs(probabilities: pd.Series, actuals: pd.Series) -> tu
     """Validate aligned, finite probabilities and binary outcomes."""
     if len(probabilities) == 0 or len(probabilities) != len(actuals):
         raise ValueError("Probabilities and actuals must have the same nonzero length.")
+    if probabilities.map(lambda value: isinstance(value, (bool, np.bool_))).any():
+        raise ValueError("Probabilities must be numeric, not boolean.")
+    if actuals.map(lambda value: isinstance(value, (bool, np.bool_))).any():
+        raise ValueError("Actual outcomes must be numeric, not boolean.")
     p = pd.to_numeric(probabilities, errors="coerce").astype(float)
     y = pd.to_numeric(actuals, errors="coerce").astype(float)
     if not np.isfinite(p.to_numpy()).all() or ((p < 0.0) | (p > 1.0)).any():
