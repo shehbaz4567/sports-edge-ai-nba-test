@@ -100,6 +100,9 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
     data["home_score"] = pd.to_numeric(data["home_score"], errors="coerce")
     data["away_score"] = pd.to_numeric(data["away_score"], errors="coerce")
     data = data.dropna(subset=["date", "home_team", "away_team", "home_score", "away_score"])
+    finite_scores = data["home_score"].map(math.isfinite) & data["away_score"].map(math.isfinite)
+    nonnegative_scores = data["home_score"].ge(0) & data["away_score"].ge(0)
+    data = data[finite_scores & nonnegative_scores]
     data = data[data["home_team"] != data["away_team"]].sort_values("date", kind="stable")
     data = add_team_rest_features(data)
     data = add_team_form_features(data)
