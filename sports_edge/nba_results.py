@@ -56,6 +56,10 @@ def fetch_current_nba_results(api_key=None, season=2026, max_pages=30, session=N
                 seen_ids.add(game_id)
             if game.get("status") != "final":
                 continue
+            # The historical Elo baseline is built from regular-season and
+            # postseason games, not preseason exhibitions.
+            if game.get("season_type") == "preseason":
+                continue
             home = game.get("home_team") or {}
             away = game.get("away_team") or {}
             home_name = str(home.get("name") or "").strip()
