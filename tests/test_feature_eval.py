@@ -265,6 +265,7 @@ def test_feature_evaluation_rejects_non_finite_features(monkeypatch):
     def corrupted_backtest(games):
         result = original(games)
         result["predictions"] = result["predictions"].copy()
+        result["predictions"]["home_rest_days"] = result["predictions"]["home_rest_days"].astype(float)
         result["predictions"].loc[:, "home_rest_days"] = float("nan")
         return result
 
