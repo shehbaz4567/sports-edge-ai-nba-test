@@ -146,3 +146,45 @@ def test_logistic_fit_rejects_invalid_regularization_and_iteration_limits():
     for max_iter in (0, -1, True, 1.5):
         with pytest.raises(ValueError, match="max_iter must be"):
             _fit_logistic(x, y, max_iter=max_iter)
+
+
+
+def test_metrics_reject_invalid_probabilities_and_actual_outcomes():
+    import pytest
+
+    from sports_edge.feature_eval import _metrics
+
+    valid = pd.Series([0.2, 0.8])
+    actuals = pd.Series([0.0, 1.0])
+    for probabilities in (
+        pd.Series([float("nan"), 0.8]),
+        pd.Series([float("inf"), 0.8]),
+        pd.Series([-0.1, 0.8]),
+        pd.Series([0.2, 1.1]),
+        pd.Series([True, 0.8]),
+    ):
+        with pytest.raises(ValueError):
+            _metrics(probabilities, actuals)
+    for outcomes in (
+        pd.Series([0.0, float("nan")]),
+        pd.Series([0.0, 2.0]),
+        pd.Series([0.0, float("inf")]),
+    ):
+        with pytest.raises(ValueError):
+            _metrics(valid, outcomes)
+    with pytest.raises(ValueError):
+        _metrics(pd.Series([], dtype=float), pd.Series([], dtype=float))
+    with pytest.raises(ValueError):
+        _metrics(valid, pd.Series([0.0]))
+
+
+def test_calibration_table_rejects_invalid_bin_count():
+    import pytest
+
+    from sports_edge.feature_eval import _calibration_table
+
+    probabilities = pd.Series([0.2, 0.8])
+    actuals = pd.Series([0.0, 1.0])
+    for bins in (0, -1, True, 1.5):
+        with pytest.raises(ValueError, match="bins must be"):
+            _calibration_table(probabilities, actuals, bins=bins)
