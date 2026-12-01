@@ -11,6 +11,7 @@ from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, r
 from sports_edge.feature_eval import evaluate_feature_model, evaluate_walk_forward
 from sports_edge.market import two_way_market, compare_model_to_market, summarize_book_quotes
 from sports_edge.datasets import load_nba_history, nba_team_code
+from sports_edge.freshness import model_age_days, model_is_fresh
 
 st.set_page_config(page_title="Sports Edge AI", page_icon="🏟️", layout="wide")
 
@@ -475,9 +476,21 @@ with tab6:
 
     if saved_teams:
         st.subheader("Compare offseason-adjusted Elo with available NBA odds")
+        ratings_as_of = st.session_state.get("nba_elo_as_of")
+        local_today = pd.Timestamp.now(tz="America/Edmonton").date()
+        ratings_age = model_age_days(ratings_as_of, today=local_today)
+        ratings_fresh = model_is_fresh(ratings_as_of, today=local_today, max_age_days=30)
+        if ratings_age is None:
+            st.error("Live model comparison is disabled because the ratings snapshot date is unknown. Reload verified historical data before using this comparison.")
+        elif not ratings_fresh:
+            st.error(f"Live model comparison is disabled: these ratings are {ratings_age} days old (last historical game: {ratings_as_of}). Refresh the model with current-season results before comparing it with live odds.")
+        else:
+            st.caption(f"Ratings snapshot: {ratings_as_of} ({ratings_age} days old).")
         st.caption("This is a model-versus-market comparison, not a betting recommendation. Ratings start from the last historical season (ending April 2026) and are regressed 25% toward league average as an experimental offseason adjustment. They are not trained on 2026–27 results.")
         comparison_key = config_value("ODDS_API_KEY")
-        if not comparison_key:
+        if not ratings_fresh:
+            st.info("No model-versus-market edge or expected-value output is shown until current-season ratings are available.")
+        elif not comparison_key:
             st.warning("To use this comparison, add ODDS_API_KEY to this test app under Manage app → Settings → Secrets. Secrets from your original Streamlit app are not copied automatically.")
         else:
             compare_region = st.selectbox("Odds region for comparison", ["ca", "us"], index=0, key="nba_compare_region")
