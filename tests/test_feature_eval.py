@@ -309,3 +309,19 @@ def test_feature_evaluation_rejects_invalid_season_selectors():
     for value in (True, 2025.5, "2025", 0, -1):
         with pytest.raises(ValueError, match="positive integer season"):
             evaluate_walk_forward(_games(), first_test_season=value)
+
+
+
+def test_date_bootstrap_rejects_invalid_calendar_dates():
+    import pytest
+
+    from sports_edge.feature_eval import _paired_date_bootstrap
+
+    predictions = pd.DataFrame({
+        "date": ["2025-01-01", "not-a-date"],
+        "actual_home_win": [0, 1],
+        "baseline_probability": [0.4, 0.6],
+        "feature_model_probability": [0.45, 0.55],
+    })
+    with pytest.raises(ValueError, match="valid calendar dates"):
+        _paired_date_bootstrap(predictions)
