@@ -8,8 +8,13 @@ BASE = "https://api.the-odds-api.com/v4"
 
 def quote_freshness(last_update, now=None, max_age_minutes=15):
     """Classify a bookmaker quote timestamp without treating unknown data as fresh."""
-    if isinstance(max_age_minutes, bool) or not isinstance(max_age_minutes, (int, float)) or max_age_minutes <= 0:
-        raise ValueError("max_age_minutes must be a positive number.")
+    if (
+        isinstance(max_age_minutes, bool)
+        or not isinstance(max_age_minutes, (int, float))
+        or not math.isfinite(max_age_minutes)
+        or max_age_minutes <= 0
+    ):
+        raise ValueError("max_age_minutes must be a finite positive number.")
     try:
         updated = datetime.fromisoformat(str(last_update).replace("Z", "+00:00"))
     except (TypeError, ValueError):
