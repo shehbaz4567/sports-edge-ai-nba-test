@@ -17,15 +17,23 @@ def add_team_form_features(games: pd.DataFrame, window: int = 5) -> pd.DataFrame
     missing = required.difference(games.columns)
     if missing:
         raise ValueError("Missing required form columns: " + ", ".join(sorted(missing)))
-    if not isinstance(window, int) or window < 1:
+    if isinstance(window, bool) or not isinstance(window, int) or window < 1:
         raise ValueError("window must be a positive integer.")
 
     data = games.copy()
     dates = pd.to_datetime(data["date"], errors="coerce", utc=True, format="mixed")
     home_scores = pd.to_numeric(data["home_score"], errors="coerce")
     away_scores = pd.to_numeric(data["away_score"], errors="coerce")
-    if dates.isna().any() or home_scores.isna().any() or away_scores.isna().any():
-        raise ValueError("Dates and scores must be valid to calculate team form.")
+    finite_scores = home_scores.map(__import__("math").isfinite) & away_scores.map(__import__("math").isfinite)
+    if (
+        dates.isna().any()
+        or home_scores.isna().any()
+        or away_scores.isna().any()
+        or not finite_scores.all()
+        or home_scores.lt(0).any()
+        or away_scores.lt(0).any()
+    ):
+        raise ValueError("Dates and scores must be finite, nonnegative and valid to calculate team form.")
     data["_form_date"] = dates.dt.floor("D")
     data["_form_home_score"] = home_scores
     data["_form_away_score"] = away_scores
