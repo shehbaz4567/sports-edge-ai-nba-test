@@ -56,3 +56,57 @@ def test_feature_evaluation_requires_season_and_prior_training_games():
         assert "season column" in str(exc)
     else:
         raise AssertionError("Expected missing season to be rejected")
+
+
+def _three_season_games():
+    rows = []
+    teams = ["A", "B", "C", "D"]
+    for i in range(390):
+        season_index = i // 130
+        local_i = i % 130
+        home = teams[i % len(teams)]
+        away = teams[(i + 1 + (i // 4)) % len(teams)]
+        if home == away:
+            away = teams[(i + 2) % len(teams)]
+        home_win = ((i * 7 + i // 3 + season_index * 5) % 9) < (4 + season_index % 2)
+        rows.append({
+            "season": 2024 + season_index,
+            "date": (pd.Timestamp("2024-01-01") + pd.Timedelta(days=i)).date().isoformat(),
+            "home_team": home,
+            "away_team": away,
+            "home_score": 110 if home_win else 95,
+            "away_score": 95 if home_win else 110,
+        })
+    return pd.DataFrame(rows)
+
+
+def test_walk_forward_evaluates_multiple_seasons_separately():
+    from sports_edge.feature_eval import evaluate_walk_forward
+
+    result = evaluate_walk_forward(_three_season_games())
+    assert result["seasons_tested"] == 2
+    assert result["first_test_season"] == 2025
+    assert result["last_test_season"] == 2026
+    assert result["test_games"] == 260
+    assert list(result["season_results"]["season"]) == [2025, 2026]
+    assert set(result["baseline"]) == {"accuracy", "brier_score", "log_loss"}
+    assert set(result["feature_model"]) == {"accuracy", "brier_score", "log_loss"}
+
+
+def test_walk_forward_does_not_use_future_season_results_for_earlier_fit():
+    from sports_edge.feature_eval import evaluate_walk_forward
+
+    games = _three_season_games()
+    original = evaluate_walk_forward(games)
+    changed = games.copy()
+    future = changed["season"] == 2026
+    changed.loc[future, ["home_score", "away_score"]] = changed.loc[
+        future, ["away_score", "home_score"]
+    ].to_numpy()
+    altered = evaluate_walk_forward(changed)
+    original_2025 = original["predictions"].query("test_season == 2025")
+    altered_2025 = altered["predictions"].query("test_season == 2025")
+    pd.testing.assert_frame_equal(
+        original_2025.reset_index(drop=True),
+        altered_2025.reset_index(drop=True),
+    )
