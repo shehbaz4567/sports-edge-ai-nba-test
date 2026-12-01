@@ -91,3 +91,12 @@ def test_team_code_accepts_canonical_provider_abbreviations():
     assert _team_code("Boston Celtics", "BOS") == "BOS"
     assert _team_code("Golden State Warriors", "GSW") == "GS"
     assert _team_code("New York Knicks", "NYK") == "NY"
+
+
+def test_fetch_accepts_provider_team_objects_with_abbreviations_only():
+    item = game("minimal")
+    item["home_team"] = {"team_id": "nba-bos", "abbreviation": "BOS"}
+    item["away_team"] = {"team_id": "nba-nyk", "abbreviation": "NYK"}
+    result = fetch_current_nba_results("key", session=FakeSession({0: [item]}))
+    assert result.iloc[0]["home_team"] == "BOS"
+    assert result.iloc[0]["away_team"] == "NY"
