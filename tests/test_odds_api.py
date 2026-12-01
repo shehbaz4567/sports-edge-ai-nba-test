@@ -103,3 +103,25 @@ def test_rejects_event_missing_identity_fields(monkeypatch):
     monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
     with pytest.raises(RuntimeError, match="identifiers"):
         fetch_odds("basketball_nba", api_key="key")
+
+
+def test_rejects_invalid_nested_outcome_price(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"markets": [{"outcomes": [{"name": "Home", "price": float("nan")}]}]}]}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="outcome data"):
+        fetch_odds("basketball_nba", api_key="key")
+
+
+def test_rejects_malformed_nested_outcome(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"id": "event-1", "home_team": "Home", "away_team": "Away", "commence_time": "2026-12-01T00:00:00Z", "bookmakers": [{"markets": [{"outcomes": ["Home"]}]}]}]
+    monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
+    with pytest.raises(RuntimeError, match="outcome data"):
+        fetch_odds("basketball_nba", api_key="key")
