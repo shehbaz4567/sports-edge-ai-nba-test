@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from sports_edge.core import evaluate_candidate, kelly_fraction, paper_stake_error
 from sports_edge.storage import init_db, add_bet, load_bets, update_result, bankroll_summary, risk_status, get_setting, set_setting, export_backup, restore_backup, performance_summary, performance_by_sport, calibration_by_probability, database_backend
 from sports_edge.notify import send_ntfy
-from sports_edge.odds_api import fetch_odds, SPORT_KEYS
+from sports_edge.odds_api import fetch_odds, SPORT_KEYS, quote_freshness
 from sports_edge.elo import backtest_games, backtest_holdout, predict_matchup, regress_ratings_to_mean
 from sports_edge.feature_eval import evaluate_feature_model, evaluate_walk_forward
 from sports_edge.market import two_way_market, compare_model_to_market, summarize_book_quotes
@@ -377,15 +377,12 @@ with tab5:
                                     })
                     if rows:
                         odds_frame = pd.DataFrame(rows)
-                        quote_updates = pd.to_datetime(
-                            odds_frame["Quote updated (UTC)"], utc=True, errors="coerce"
-                        )
-                        quote_age = (pd.Timestamp.now(tz="UTC") - quote_updates).dt.total_seconds() / 60
-                        odds_frame["Quote age (min)"] = quote_age.round(1)
-                        odds_frame["Quote freshness"] = "Unknown"
-                        odds_frame.loc[quote_age.notna() & (quote_age < 0), "Quote freshness"] = "Future timestamp"
-                        odds_frame.loc[quote_age.between(0, 15, inclusive="both"), "Quote freshness"] = "Fresh (≤15 min)"
-                        odds_frame.loc[quote_age > 15, "Quote freshness"] = "Stale (>15 min)"
+                        freshness = [
+                            quote_freshness(value)
+                            for value in odds_frame["Quote updated (UTC)"]
+                        ]
+                        odds_frame["Quote freshness"] = [item[0] for item in freshness]
+                        odds_frame["Quote age (min)"] = [item[1] for item in freshness]
                         odds_frame = odds_frame.sort_values(
                             ["Start (UTC)", "Event", "Bookmaker", "Selection"],
                             kind="stable",
@@ -581,9 +578,13 @@ with tab6:
                             except (TypeError, ValueError):
                                 # Skip incomplete, duplicate, or invalid two-way prices.
                                 continue
+                            freshness_label, freshness_age = quote_freshness(book.get("last_update"))
                             comparison_rows.append({
                                 "Event": f"{away_name} at {home_name}",
                                 "Bookmaker": book.get("title", ""),
+                                "Quote updated (UTC)": book.get("last_update", ""),
+                                "Quote freshness": freshness_label,
+                                "Quote age (min)": freshness_age,
                                 "Home odds": market["first_odds"],
                                 "Away odds": market["second_odds"],
                                 "Elo home probability": round(model_p * 100, 1),
@@ -609,12 +610,17 @@ with tab6:
                 consensus_rows = []
                 comparison_frame = pd.DataFrame(comparison_rows)
                 for event_name, event_frame in comparison_frame.groupby("Event", sort=True):
+                    fresh_frame = event_frame[
+                        event_frame["Quote freshness"].str.startswith("Fresh", na=False)
+                    ]
                     quotes = [{
                         "bookmaker": row["Bookmaker"],
                         "no_vig_first_probability": float(row["Market home probability (no-vig)"]) / 100.0,
                         "first_odds": float(row["Home odds"]),
                         "second_odds": float(row["Away odds"]),
-                    } for _, row in event_frame.iterrows()]
+                    } for _, row in fresh_frame.iterrows()]
+                    if not quotes:
+                        continue
                     try:
                         snapshot = summarize_book_quotes(quotes)
                     except (TypeError, ValueError, KeyError):
@@ -632,7 +638,7 @@ with tab6:
                     })
                 if consensus_rows:
                     st.dataframe(pd.DataFrame(consensus_rows), use_container_width=True, hide_index=True)
-                    st.caption("Consensus is the median no-vig probability across returned bookmaker quotes. Best prices are shown independently for each side; they may come from different bookmakers. This snapshot is descriptive and may contain stale or non-executable prices.")
+                    st.caption("Consensus uses only bookmaker quotes updated within the last 15 minutes. Best prices are shown independently for each side and may come from different bookmakers. This is a descriptive snapshot, not confirmation that a price remains executable.")
             unmatched = st.session_state.get("nba_odds_unmatched", [])
             if unmatched:
                 st.caption("Events not matched to historical team codes: " + "; ".join(unmatched[:8]))
