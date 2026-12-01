@@ -65,7 +65,7 @@ APP_PASSWORD=use-a-long-unique-password
 # NTFY_TOPIC=your-private-topic
 ```
 
-The Compose file passes these variables into the container. Keep `.env` private and restrict access to the host; do not put credentials in GitHub or screenshots. The Compose service also checks Streamlit's local health endpoint every 30 seconds and marks the container unhealthy after repeated failed checks.
+Copy `.env.example` to `.env`, replace the placeholder password, and add optional credentials only if you use those integrations. The Compose file passes these variables into the container. Keep `.env` private and restrict access to the host; do not put credentials in GitHub or screenshots. For safer default exposure, Compose binds port 8501 to the host loopback interface only (`127.0.0.1`); put a TLS-enabled reverse proxy (such as Caddy or Nginx) or a VPN in front of it for remote access. Do not change the bind address to all interfaces unless you have separately secured HTTPS and network access. The Compose service also checks Streamlit's local health endpoint every 30 seconds and marks the container unhealthy after repeated failed checks.
 
 ```bash
 docker compose up -d --build
