@@ -1,7 +1,9 @@
 import requests
 import pytest
 
-from sports_edge.odds_api import fetch_odds
+from datetime import datetime, timedelta, timezone
+
+from sports_edge.odds_api import fetch_odds, quote_freshness
 
 
 def test_http_error_does_not_expose_api_key(monkeypatch):
@@ -191,3 +193,29 @@ def test_rejects_duplicate_market_outcome_names(monkeypatch):
     monkeypatch.setattr("sports_edge.odds_api.requests.get", lambda *args, **kwargs: FakeResponse())
     with pytest.raises(RuntimeError, match="duplicate market outcomes"):
         fetch_odds("basketball_nba", api_key="key")
+
+
+
+def test_quote_freshness_classifies_fresh_stale_and_future_timestamps():
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    fresh = (now - timedelta(minutes=8)).isoformat()
+    stale = (now - timedelta(minutes=16)).isoformat()
+    future = (now + timedelta(minutes=2)).isoformat()
+
+    assert quote_freshness(fresh, now=now) == ("Fresh (≤15 min)", 8.0)
+    assert quote_freshness(stale, now=now) == ("Stale (>15 min)", 16.0)
+    assert quote_freshness(future, now=now) == ("Future timestamp", -2.0)
+
+
+@pytest.mark.parametrize("value", [None, "", "not-a-date", "2026-12-01T12:00:00"])
+def test_quote_freshness_does_not_treat_missing_or_timezone_free_data_as_fresh(value):
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    assert quote_freshness(value, now=now) == ("Unknown", None)
+
+
+def test_quote_freshness_requires_valid_threshold_and_aware_reference_time():
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="positive number"):
+        quote_freshness(now.isoformat(), now=now, max_age_minutes=0)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        quote_freshness(now.isoformat(), now=datetime(2026, 12, 1, 12, 0))
