@@ -106,6 +106,7 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
         p = prediction["home_win_probability"]
         actual = 1.0 if hs > aws else (0.0 if hs < aws else 0.5)
         rows.append({
+            **({"season": int(season)} if season is not None and pd.notna(season) else {}),
             "date": game.date,
             "home_team": home,
             "away_team": away,
