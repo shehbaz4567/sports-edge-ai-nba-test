@@ -148,3 +148,21 @@ def test_invalid_duplicate_does_not_hide_later_valid_game():
     )
     assert len(result) == 1
     assert result.iloc[0]["home_team"] == "BOS"
+
+
+def test_fetch_skips_malformed_team_objects_and_unhashable_game_ids():
+    malformed = game("bad-team")
+    malformed["home_team"] = ["not", "an", "object"]
+    unhashable_id = game(["not", "a", "scalar", "id"])
+    valid = game("valid")
+    result = fetch_current_nba_results(
+        "key", session=FakeSession({0: [malformed, unhashable_id, valid]})
+    )
+    assert len(result) == 2
+
+
+def test_fetch_rejects_boolean_season_and_page_limit():
+    with pytest.raises(ValueError, match="season"):
+        fetch_current_nba_results("key", season=True)
+    with pytest.raises(ValueError, match="max_pages"):
+        fetch_current_nba_results("key", max_pages=True)
