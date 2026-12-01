@@ -35,12 +35,18 @@ Restart/redeploy the app after saving the secret. On first startup, the app crea
 This optional backend does not make Streamlit Community Cloud a persistent scheduler or guarantee 24/7 monitoring. PostgreSQL durability, backup retention, compute sleep/availability, and pricing depend on the database provider and selected plan. Test recovery and backups before relying on it.
 
 ## Run locally
+The app requires an `APP_PASSWORD` environment variable (or Streamlit secret) even for local use. Set one in your terminal before launching:
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+export APP_PASSWORD="choose-a-long-unique-password"  # macOS/Linux
 streamlit run app.py
 ```
+
+On Windows PowerShell, use `$env:APP_PASSWORD = "choose-a-long-unique-password"` before `streamlit run app.py`. Do not put the password in source code or commit it to GitHub.
+
 Open http://localhost:8501.
 
 ## Cloud deployment
