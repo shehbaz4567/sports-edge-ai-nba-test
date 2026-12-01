@@ -6,6 +6,27 @@ import requests
 
 BASE = "https://api.the-odds-api.com/v4"
 
+def quote_freshness(last_update, now=None, max_age_minutes=15):
+    """Classify a bookmaker quote timestamp without treating unknown data as fresh."""
+    if isinstance(max_age_minutes, bool) or not isinstance(max_age_minutes, (int, float)) or max_age_minutes <= 0:
+        raise ValueError("max_age_minutes must be a positive number.")
+    try:
+        updated = datetime.fromisoformat(str(last_update).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return "Unknown", None
+    if updated.tzinfo is None or updated.utcoffset() is None:
+        return "Unknown", None
+    reference = now or datetime.now(updated.tzinfo)
+    if reference.tzinfo is None or reference.utcoffset() is None:
+        raise ValueError("now must be timezone-aware.")
+    age_minutes = (reference - updated).total_seconds() / 60
+    if age_minutes < 0:
+        return "Future timestamp", round(age_minutes, 1)
+    if age_minutes <= max_age_minutes:
+        return f"Fresh (≤{max_age_minutes:g} min)", round(age_minutes, 1)
+    return f"Stale (>{max_age_minutes:g} min)", round(age_minutes, 1)
+
+
 SPORT_KEYS = {
     "NBA Basketball": ["basketball_nba"],
     "NHL Hockey": ["icehockey_nhl"],
