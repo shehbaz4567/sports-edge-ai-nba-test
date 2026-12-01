@@ -18,4 +18,5 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m compileall -q app.py sports_edge tests
       - run: docker compose config --quiet
+      - run: docker build --tag sports-edge-ai:test .
       - run: python -m pytest -q
