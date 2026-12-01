@@ -133,3 +133,56 @@ def evaluate_feature_model(games: pd.DataFrame, test_season: int,
         }, index=y_test.index),
         "method": "Coefficients and scaling fit on earlier seasons only; held-out season evaluated once.",
     }
+
+
+def evaluate_walk_forward(games: pd.DataFrame, first_test_season: int | None = None,
+                          ridge: float = 1.0) -> dict[str, Any]:
+    """Evaluate successive seasons with expanding, strictly earlier training data.
+
+    Each season gets its own model fitted only on seasons before it. Metrics are
+    pooled across all evaluated games as well as reported season by season.
+    Seasons without sufficient prior decisive games are skipped.
+    """
+    if "season" not in games.columns:
+        raise ValueError("Historical games must include a season column.")
+    seasons = pd.to_numeric(games["season"], errors="coerce").dropna()
+    candidates = sorted(int(s) for s in seasons.unique()
+                        if first_test_season is None or s >= int(first_test_season))
+    results: list[dict[str, Any]] = []
+    prediction_frames: list[pd.DataFrame] = []
+    for season in candidates:
+        try:
+            result = evaluate_feature_model(games, test_season=season, ridge=ridge)
+        except ValueError as exc:
+            if "Need at least 100 earlier training games" in str(exc):
+                continue
+            raise
+        results.append(result)
+        frame = result["predictions"].copy()
+        frame["test_season"] = season
+        prediction_frames.append(frame)
+
+    if not results:
+        raise ValueError("No test seasons had enough earlier decisive games.")
+    pooled = pd.concat(prediction_frames, ignore_index=True)
+    season_rows = []
+    for result in results:
+        season_rows.append({
+            "season": result["test_season"],
+            "training_games": result["training_games"],
+            "test_games": result["test_games"],
+            **{f"baseline_{key}": value for key, value in result["baseline"].items()},
+            **{f"feature_model_{key}": value for key, value in result["feature_model"].items()},
+        })
+    actuals = pooled["actual_home_win"]
+    return {
+        "first_test_season": results[0]["test_season"],
+        "last_test_season": results[-1]["test_season"],
+        "seasons_tested": len(results),
+        "test_games": len(pooled),
+        "baseline": _metrics(pooled["baseline_probability"], actuals),
+        "feature_model": _metrics(pooled["feature_model_probability"], actuals),
+        "season_results": pd.DataFrame(season_rows),
+        "predictions": pooled,
+        "method": "Expanding walk-forward: each season's scaling and coefficients use earlier seasons only.",
+    }
