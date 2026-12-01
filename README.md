@@ -65,7 +65,7 @@ APP_PASSWORD=use-a-long-unique-password
 # NTFY_TOPIC=your-private-topic
 ```
 
-The Compose file passes these variables into the container. Keep `.env` private and restrict access to the host; do not put credentials in GitHub or screenshots.
+The Compose file passes these variables into the container. Keep `.env` private and restrict access to the host; do not put credentials in GitHub or screenshots. The Compose service also checks Streamlit's local health endpoint every 30 seconds and marks the container unhealthy after repeated failed checks.
 
 ```bash
 docker compose up -d --build
