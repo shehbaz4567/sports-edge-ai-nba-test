@@ -169,6 +169,7 @@ def test_metrics_reject_invalid_probabilities_and_actual_outcomes():
         pd.Series([0.0, float("nan")]),
         pd.Series([0.0, 2.0]),
         pd.Series([0.0, float("inf")]),
+        pd.Series([0.0, True], dtype=object),
     ):
         with pytest.raises(ValueError):
             _metrics(valid, outcomes)
