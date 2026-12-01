@@ -67,7 +67,8 @@ APP_PASSWORD=use-a-long-unique-password
 # Optional persistent PostgreSQL backend:
 # DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
 # Optional integrations:
-# ODDS_API_KEY=your-provider-key
+# NBA_DATA_API_KEY=your-api-ninjas-key
+# ODDS_API_KEY=your-odds-api-key
 # NTFY_TOPIC=your-private-topic
 ```
 
