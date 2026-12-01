@@ -40,6 +40,12 @@ def win_probability(home_rating: float, away_rating: float,
                     home_advantage: float = DEFAULT_HOME_ADVANTAGE,
                     neutral_site: bool = False) -> float:
     """Return the estimated home-team win probability."""
+    for name, value in (("home_rating", home_rating), ("away_rating", away_rating),
+                        ("home_advantage", home_advantage)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"{name} must be a finite number.")
+    if home_advantage < 0:
+        raise ValueError("home_advantage cannot be negative.")
     effective_home_advantage = 0.0 if neutral_site else home_advantage
     rating_diff = home_rating + effective_home_advantage - away_rating
     return 1.0 / (1.0 + 10.0 ** (-rating_diff / ELO_SCALE))
