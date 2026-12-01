@@ -26,7 +26,7 @@ def add_team_form_features(games: pd.DataFrame, window: int = 5) -> pd.DataFrame
     away_scores = pd.to_numeric(data["away_score"], errors="coerce")
     if dates.isna().any() or home_scores.isna().any() or away_scores.isna().any():
         raise ValueError("Dates and scores must be valid to calculate team form.")
-    data["_form_date"] = dates
+    data["_form_date"] = dates.dt.floor("D")
     data["_form_home_score"] = home_scores
     data["_form_away_score"] = away_scores
     data["_form_order"] = range(len(data))
