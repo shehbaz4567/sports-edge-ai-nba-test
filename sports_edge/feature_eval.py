@@ -226,6 +226,69 @@ def evaluate_feature_model(games: pd.DataFrame, test_season: int,
     }
 
 
+def _paired_date_bootstrap(predictions: pd.DataFrame, iterations: int = 1000,
+                           seed: int = 42) -> dict[str, dict[str, float]]:
+    """Estimate paired feature-minus-Elo metric differences by resampling dates.
+
+    Resampling whole dates keeps games played on the same day together. These
+    intervals describe historical test-sample uncertainty, not future returns.
+    """
+    if isinstance(iterations, bool) or not isinstance(iterations, int) or iterations < 100:
+        raise ValueError("iterations must be an integer of at least 100.")
+    required = {
+        "date", "actual_home_win", "baseline_probability", "feature_model_probability"
+    }
+    if not required.issubset(predictions.columns) or predictions.empty:
+        raise ValueError("Predictions must contain dates, outcomes, and both model probabilities.")
+    frame = predictions[list(required)].copy()
+    if frame["date"].isna().any():
+        raise ValueError("Prediction dates must not be missing.")
+    actual = pd.to_numeric(frame["actual_home_win"], errors="coerce").to_numpy(dtype=float)
+    baseline = pd.to_numeric(frame["baseline_probability"], errors="coerce").to_numpy(dtype=float)
+    feature = pd.to_numeric(frame["feature_model_probability"], errors="coerce").to_numpy(dtype=float)
+    if (
+        not np.isfinite(actual).all() or not np.isin(actual, [0.0, 1.0]).all()
+        or not np.isfinite(baseline).all() or not np.isfinite(feature).all()
+        or ((baseline < 0) | (baseline > 1)).any()
+        or ((feature < 0) | (feature > 1)).any()
+    ):
+        raise ValueError("Bootstrap inputs must be finite binary outcomes and valid probabilities.")
+    dates = frame["date"].astype(str).to_numpy()
+    unique_dates = np.unique(dates)
+    if len(unique_dates) < 2:
+        raise ValueError("At least two distinct test dates are required for date-block bootstrap.")
+
+    eps = 1e-15
+    p0 = np.clip(baseline, eps, 1.0 - eps)
+    p1 = np.clip(feature, eps, 1.0 - eps)
+    loss0 = (p0 - actual) ** 2
+    loss1 = (p1 - actual) ** 2
+    log0 = -(actual * np.log(p0) + (1.0 - actual) * np.log(1.0 - p0))
+    log1 = -(actual * np.log(p1) + (1.0 - actual) * np.log(1.0 - p1))
+    acc0 = ((p0 >= 0.5) == actual)
+    acc1 = ((p1 >= 0.5) == actual)
+    differences = {
+        "brier_score": loss1 - loss0,
+        "log_loss": log1 - log0,
+        "accuracy": acc1.astype(float) - acc0.astype(float),
+    }
+    date_indices = [np.flatnonzero(dates == day) for day in unique_dates]
+    rng = np.random.default_rng(seed)
+    output = {}
+    for metric, per_game in differences.items():
+        samples = np.empty(iterations, dtype=float)
+        for index in range(iterations):
+            chosen = rng.integers(0, len(date_indices), size=len(date_indices))
+            sampled = np.concatenate([date_indices[i] for i in chosen])
+            samples[index] = float(np.mean(per_game[sampled]))
+        output[metric] = {
+            "feature_minus_elo": float(np.mean(per_game)),
+            "ci_95_low": float(np.quantile(samples, 0.025)),
+            "ci_95_high": float(np.quantile(samples, 0.975)),
+        }
+    return output
+
+
 def evaluate_walk_forward(games: pd.DataFrame, first_test_season: int | None = None,
                           ridge: float = 1.0) -> dict[str, Any]:
     """Evaluate successive seasons with expanding, strictly earlier training data.
@@ -278,6 +341,7 @@ def evaluate_walk_forward(games: pd.DataFrame, first_test_season: int | None = N
         "calibration": _calibration_comparison(
             pooled["baseline_probability"], pooled["feature_model_probability"], actuals
         ),
+        "paired_date_bootstrap": _paired_date_bootstrap(pooled),
         "season_results": pd.DataFrame(season_rows),
         "predictions": pooled,
         "method": "Expanding walk-forward: each season's scaling and coefficients use earlier seasons only.",
