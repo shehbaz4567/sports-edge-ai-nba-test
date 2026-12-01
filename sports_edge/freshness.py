@@ -7,7 +7,12 @@ def model_age_days(as_of, today=None):
     if not as_of:
         return None
     try:
-        snapshot = as_of if isinstance(as_of, date) else date.fromisoformat(str(as_of)[:10])
+        if isinstance(as_of, datetime):
+            snapshot = as_of.date()
+        elif isinstance(as_of, date):
+            snapshot = as_of
+        else:
+            snapshot = date.fromisoformat(str(as_of)[:10])
         current = today or date.today()
         if isinstance(current, datetime):
             current = current.date()
