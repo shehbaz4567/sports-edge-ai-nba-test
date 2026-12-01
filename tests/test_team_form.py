@@ -37,7 +37,7 @@ def test_form_window_caps_history_and_restores_input_order():
     result = add_team_form_features(games, window=2)
     assert list(result["date"]) == list(games["date"])
     # Latest date for A has three earlier games, but only last two are retained.
-    latest_idx = result["date"].idxmin()  # input order is reversed, earliest row is last game in chronology
+    latest_idx = 0  # first input row is the latest game chronologically
     assert result.loc[latest_idx, "home_recent_games"] == 2
     assert result.loc[latest_idx, "home_recent_win_rate"] == 1.0
 
