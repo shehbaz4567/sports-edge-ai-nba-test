@@ -109,3 +109,16 @@ def test_fetch_excludes_preseason_games_from_elo_dataset():
     result = fetch_current_nba_results("key", session=FakeSession({0: [preseason, regular]}))
     assert len(result) == 1
     assert result.iloc[0]["home_team"] == "BOS"
+
+
+def test_fetch_ignores_non_nba_or_wrong_season_records():
+    other_league = game("wnba")
+    other_league["league"] = "wnba"
+    wrong_season = game("old-season")
+    wrong_season["season"] = 2025
+    current = game("current-season")
+    current["league"] = "nba"
+    current["season"] = 2026
+    result = fetch_current_nba_results("key", season=2026, session=FakeSession({0: [other_league, wrong_season, current]}))
+    assert len(result) == 1
+    assert result.iloc[0]["home_team"] == "BOS"
