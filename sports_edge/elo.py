@@ -321,9 +321,16 @@ def regress_ratings_to_mean(ratings: dict[str, float], carryover: float = 0.75) 
     carryover=0.75 retains 75% of each team's previous-season rating deviation.
     This is a configurable baseline assumption, not a fitted NBA parameter.
     """
-    if not 0.0 <= carryover <= 1.0:
-        raise ValueError("carryover must be between 0 and 1.")
-    return {
-        team: DEFAULT_RATING + (float(rating) - DEFAULT_RATING) * carryover
-        for team, rating in ratings.items()
-    }
+    if (
+        isinstance(carryover, bool)
+        or not isinstance(carryover, (int, float))
+        or not math.isfinite(carryover)
+        or not 0.0 <= carryover <= 1.0
+    ):
+        raise ValueError("carryover must be a finite number between 0 and 1.")
+    adjusted = {}
+    for team, rating in ratings.items():
+        if isinstance(rating, bool) or not isinstance(rating, (int, float)) or not math.isfinite(rating):
+            raise ValueError(f"Rating for {team} must be a finite number.")
+        adjusted[team] = DEFAULT_RATING + (float(rating) - DEFAULT_RATING) * carryover
+    return adjusted
