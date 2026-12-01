@@ -253,3 +253,21 @@ def test_date_bootstrap_rejects_insufficient_dates_and_invalid_data():
         _paired_date_bootstrap(invalid)
     with pytest.raises(ValueError, match="at least 100"):
         _paired_date_bootstrap(one_date, iterations=99)
+
+
+
+def test_feature_evaluation_rejects_non_finite_features(monkeypatch):
+    import pytest
+    import sports_edge.feature_eval as feature_eval
+
+    original = feature_eval.backtest_games
+
+    def corrupted_backtest(games):
+        result = original(games)
+        result["predictions"] = result["predictions"].copy()
+        result["predictions"].loc[:, "home_rest_days"] = float("nan")
+        return result
+
+    monkeypatch.setattr(feature_eval, "backtest_games", corrupted_backtest)
+    with pytest.raises(ValueError, match="missing or non-finite"):
+        evaluate_feature_model(_games(), test_season=2025)
