@@ -370,12 +370,28 @@ with tab5:
                                         "Event": f"{game.get('away_team', '?')} at {game.get('home_team', '?')}",
                                         "Start (UTC)": game.get("commence_time", ""),
                                         "Bookmaker": bookmaker.get("title", ""),
+                                        "Quote updated (UTC)": bookmaker.get("last_update", ""),
                                         "Market": market_data.get("key", ""),
                                         "Selection": outcome.get("name", ""),
                                         "Decimal odds": outcome.get("price", ""),
                                     })
                     if rows:
-                        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                        odds_frame = pd.DataFrame(rows)
+                        quote_updates = pd.to_datetime(
+                            odds_frame["Quote updated (UTC)"], utc=True, errors="coerce"
+                        )
+                        quote_age = (pd.Timestamp.now(tz="UTC") - quote_updates).dt.total_seconds() / 60
+                        odds_frame["Quote age (min)"] = quote_age.round(1)
+                        odds_frame["Quote freshness"] = "Unknown"
+                        odds_frame.loc[quote_age.notna() & (quote_age < 0), "Quote freshness"] = "Future timestamp"
+                        odds_frame.loc[quote_age.between(0, 15, inclusive="both"), "Quote freshness"] = "Fresh (≤15 min)"
+                        odds_frame.loc[quote_age > 15, "Quote freshness"] = "Stale (>15 min)"
+                        odds_frame = odds_frame.sort_values(
+                            ["Start (UTC)", "Event", "Bookmaker", "Selection"],
+                            kind="stable",
+                        )
+                        st.dataframe(odds_frame, use_container_width=True, hide_index=True)
+                        st.caption("Quote freshness is based on the bookmaker's last_update timestamp. Unknown timestamps are not assumed fresh; prices marked stale or future-dated should be rechecked directly.")
                         st.success(f"Retrieved {len(rows)} available prices. Check your actual FanDuel Canada price separately before evaluating a paper bet.")
                     else:
                         st.info("The API returned events but no bookmaker prices for this region/market.")
