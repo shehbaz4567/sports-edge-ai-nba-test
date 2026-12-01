@@ -507,6 +507,20 @@ with tab6:
         st.dataframe(walk_forward["season_results"], use_container_width=True, hide_index=True)
         with st.expander("Combined reliability table"):
             st.dataframe(walk_forward["calibration"], use_container_width=True, hide_index=True)
+        uncertainty = walk_forward.get("paired_date_bootstrap")
+        if uncertainty:
+            st.subheader("Paired date-block uncertainty")
+            uncertainty_rows = [
+                {
+                    "Metric": metric.replace("_", " ").title(),
+                    "Feature model minus Elo": values["feature_minus_elo"],
+                    "95% interval low": values["ci_95_low"],
+                    "95% interval high": values["ci_95_high"],
+                }
+                for metric, values in uncertainty.items()
+            ]
+            st.dataframe(pd.DataFrame(uncertainty_rows), use_container_width=True, hide_index=True)
+            st.caption("Intervals resample whole game dates to keep same-day results together. For Brier score and log loss, negative differences favour the feature model; for accuracy, positive differences favour it. These are historical uncertainty estimates, not guarantees.")
         st.caption("Walk-forward results are pooled across held-out seasons. Lower Brier score and log loss are better; performance can vary by season and does not establish future profitability.")
 
     saved_ratings = st.session_state.get("nba_elo_ratings", {})
