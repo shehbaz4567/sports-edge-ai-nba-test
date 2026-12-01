@@ -14,9 +14,16 @@ SPORT_KEYS = {
 }
 
 def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
-    key = api_key or os.getenv("ODDS_API_KEY")
+    key = (api_key or os.getenv("ODDS_API_KEY") or "").strip()
     if not key:
         raise RuntimeError("Set ODDS_API_KEY before requesting odds.")
+    supported_sports = {item for values in SPORT_KEYS.values() for item in values}
+    if sport_key not in supported_sports:
+        raise ValueError("Unsupported sport key.")
+    if regions not in {"us", "us2", "uk", "eu", "au", "ca"}:
+        raise ValueError("Unsupported odds region.")
+    if markets != "h2h":
+        raise ValueError("Only head-to-head markets are supported by this MVP.")
     url = f"{BASE}/sports/{sport_key}/odds"
     try:
         response = requests.get(url, params={
@@ -24,7 +31,12 @@ def fetch_odds(sport_key, regions="us", markets="h2h", api_key=None):
             "oddsFormat": "decimal", "dateFormat": "iso"
         }, timeout=20)
         response.raise_for_status()
-        return response.json()
+        payload = response.json()
+        if not isinstance(payload, list):
+            raise RuntimeError("Odds provider returned an unexpected response format. Check the API key, sport and plan.")
+        if any(not isinstance(event, dict) for event in payload):
+            raise RuntimeError("Odds provider returned malformed event data.")
+        return payload
     except requests.RequestException as exc:
         # Request exceptions can include the full request URL, including the API key.
         # Expose only a safe status/connection message to the Streamlit UI.
