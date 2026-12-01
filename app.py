@@ -417,11 +417,14 @@ with tab6:
         st.caption(f"Fit on {feature_evaluation['training_games']:,} earlier decisive games; evaluated on {feature_evaluation['test_games']:,} decisive games in the untouched test season. The adjustment is frozen before the test season; Elo ratings continue updating only after each game.")
         baseline = feature_evaluation["baseline"]
         adjusted = feature_evaluation["feature_model"]
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         c1.metric("Brier score", f"{adjusted['brier_score']:.4f}", f"{adjusted['brier_score']-baseline['brier_score']:+.4f} vs Elo", delta_color="inverse")
         c2.metric("Log loss", f"{adjusted['log_loss']:.4f}", f"{adjusted['log_loss']-baseline['log_loss']:+.4f} vs Elo", delta_color="inverse")
         c3.metric("Accuracy", f"{adjusted['accuracy']*100:.1f}%", f"{(adjusted['accuracy']-baseline['accuracy'])*100:+.1f} pp vs Elo")
-        st.caption("Lower Brier score and log loss are better. A positive metric delta is not automatically an improvement; this is one historical holdout, not proof of future profitability.")
+        c4.metric("Calibration error", f"{adjusted['expected_calibration_error']:.4f}", f"{adjusted['expected_calibration_error']-baseline['expected_calibration_error']:+.4f} vs Elo", delta_color="inverse")
+        st.caption("Lower Brier score, log loss and expected calibration error are better. Calibration error is the weighted gap between predicted and observed win rates across probability bins.")
+        with st.expander("Reliability table — predicted vs actual win rate"):
+            st.dataframe(feature_evaluation["calibration"], use_container_width=True, hide_index=True)
         with st.expander("Learned feature coefficients"):
             st.json(feature_evaluation["coefficients"])
         st.dataframe(feature_evaluation["predictions"].tail(20), use_container_width=True, hide_index=True)
@@ -432,11 +435,14 @@ with tab6:
         st.caption(f"Each season is tested separately using only earlier seasons for training. Combined results cover {walk_forward['seasons_tested']} seasons and {walk_forward['test_games']:,} decisive games ({walk_forward['first_test_season']}–{walk_forward['last_test_season']}).")
         baseline_wf = walk_forward["baseline"]
         feature_wf = walk_forward["feature_model"]
-        w1, w2, w3 = st.columns(3)
+        w1, w2, w3, w4 = st.columns(4)
         w1.metric("Combined Brier", f"{feature_wf['brier_score']:.4f}", f"{feature_wf['brier_score']-baseline_wf['brier_score']:+.4f} vs Elo", delta_color="inverse")
         w2.metric("Combined log loss", f"{feature_wf['log_loss']:.4f}", f"{feature_wf['log_loss']-baseline_wf['log_loss']:+.4f} vs Elo", delta_color="inverse")
         w3.metric("Combined accuracy", f"{feature_wf['accuracy']*100:.1f}%", f"{(feature_wf['accuracy']-baseline_wf['accuracy'])*100:+.1f} pp vs Elo")
+        w4.metric("Calibration error", f"{feature_wf['expected_calibration_error']:.4f}", f"{feature_wf['expected_calibration_error']-baseline_wf['expected_calibration_error']:+.4f} vs Elo", delta_color="inverse")
         st.dataframe(walk_forward["season_results"], use_container_width=True, hide_index=True)
+        with st.expander("Combined reliability table"):
+            st.dataframe(walk_forward["calibration"], use_container_width=True, hide_index=True)
         st.caption("Walk-forward results are pooled across held-out seasons. Lower Brier score and log loss are better; performance can vary by season and does not establish future profitability.")
 
     saved_ratings = st.session_state.get("nba_elo_ratings", {})
