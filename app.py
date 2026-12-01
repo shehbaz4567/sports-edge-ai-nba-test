@@ -480,7 +480,7 @@ with tab6:
             comparison_rows = st.session_state.get("nba_odds_comparison", [])
             if comparison_rows:
                 st.dataframe(pd.DataFrame(comparison_rows), use_container_width=True, hide_index=True)
-                st.caption("No-vig market probability removes the two-way bookmaker margin. A positive gap only means the Elo estimate is higher than the market estimate; it is not evidence of positive expected value.")
+                st.caption("No-vig probabilities normalize the two-way market. Overround estimates the bookmaker margin. Model EV is calculated separately from the Elo probability and listed odds; it is highly sensitive to model error and is not a betting recommendation or evidence of a durable edge.")
             unmatched = st.session_state.get("nba_odds_unmatched", [])
             if unmatched:
                 st.caption("Events not matched to historical team codes: " + "; ".join(unmatched[:8]))
