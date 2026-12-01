@@ -253,21 +253,33 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
     predictions = pd.DataFrame(rows)
     probs = predictions["home_win_probability"].clip(1e-15, 1.0 - 1e-15)
     actuals = predictions["actual_home_win"]
+    decisive = predictions[actuals.isin([0.0, 1.0])]
     baseline_probs = pd.Series(
         [0.5 if neutral else 0.56 for neutral in predictions["neutral"]],
         index=predictions.index,
     )
+    if decisive.empty:
+        accuracy = None
+        baseline_accuracy = None
+    else:
+        accuracy = float(
+            (decisive["predicted_home_win"] == decisive["actual_home_win"]).mean()
+        )
+        baseline_accuracy = float(
+            ((baseline_probs.loc[decisive.index] >= 0.5).astype(int)
+             == decisive["actual_home_win"]).mean()
+        )
     return {
         "training_games": int(len(training)),
         "games_tested": int(len(predictions)),
         "test_season": int(test_season),
         "test_start": predictions["date"].min(),
         "test_end": predictions["date"].max(),
-        "accuracy": float((predictions["predicted_home_win"] == actuals).mean()),
+        "accuracy": accuracy,
         "brier_score": float(((probs - actuals) ** 2).mean()),
         "log_loss": float((-(actuals * probs.map(math.log) +
                             (1.0 - actuals) * (1.0 - probs).map(math.log))).mean()),
-        "baseline_accuracy": float(((baseline_probs >= 0.5).astype(int) == actuals).mean()),
+        "baseline_accuracy": baseline_accuracy,
         "baseline_brier_score": float(((baseline_probs - actuals) ** 2).mean()),
         "baseline_log_loss": float((-(actuals * baseline_probs.map(math.log) +
                                       (1.0 - actuals) * (1.0 - baseline_probs).map(math.log))).mean()),
