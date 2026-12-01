@@ -69,11 +69,27 @@ def _fit_logistic(x: np.ndarray, y: np.ndarray, ridge: float = 1.0,
     return beta
 
 
+def _validated_binary_inputs(probabilities: pd.Series, actuals: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """Validate aligned, finite probabilities and binary outcomes."""
+    if len(probabilities) == 0 or len(probabilities) != len(actuals):
+        raise ValueError("Probabilities and actuals must have the same nonzero length.")
+    p = pd.to_numeric(probabilities, errors="coerce").astype(float)
+    y = pd.to_numeric(actuals, errors="coerce").astype(float)
+    if not np.isfinite(p.to_numpy()).all() or ((p < 0.0) | (p > 1.0)).any():
+        raise ValueError("Probabilities must be finite values between 0 and 1.")
+    if not np.isfinite(y.to_numpy()).all() or not y.isin([0.0, 1.0]).all():
+        raise ValueError("Actual outcomes must be finite binary values (0 or 1).")
+    if not p.index.equals(y.index):
+        raise ValueError("Probabilities and actuals must have matching indexes.")
+    return p, y
+
+
 def _calibration_table(probabilities: pd.Series, actuals: pd.Series,
                        bins: int = 10) -> pd.DataFrame:
     """Summarize predicted vs observed win rates in fixed probability bins."""
-    p = probabilities.astype(float).clip(0.0, 1.0)
-    y = actuals.astype(float)
+    if isinstance(bins, bool) or not isinstance(bins, int) or bins < 1:
+        raise ValueError("bins must be a positive integer.")
+    p, y = _validated_binary_inputs(probabilities, actuals)
     edges = np.linspace(0.0, 1.0, bins + 1)
     bucket = pd.cut(p, bins=edges, include_lowest=True, duplicates="drop")
     frame = pd.DataFrame({"bucket": bucket, "probability": p, "actual": y})
@@ -88,8 +104,8 @@ def _calibration_table(probabilities: pd.Series, actuals: pd.Series,
 
 
 def _metrics(probabilities: pd.Series, actuals: pd.Series) -> dict[str, float]:
+    probabilities, y = _validated_binary_inputs(probabilities, actuals)
     p = probabilities.clip(1e-15, 1.0 - 1e-15)
-    y = actuals.astype(float)
     calibration = _calibration_table(p, y)
     ece = float(
         (calibration["games"] * calibration["calibration_gap"].abs()).sum()
