@@ -579,12 +579,14 @@ with tab6:
                                 # Skip incomplete, duplicate, or invalid two-way prices.
                                 continue
                             freshness_label, freshness_age = quote_freshness(book.get("last_update"))
+                            quote_is_fresh = freshness_label.startswith("Fresh")
                             comparison_rows.append({
                                 "Event": f"{away_name} at {home_name}",
                                 "Bookmaker": book.get("title", ""),
                                 "Quote updated (UTC)": book.get("last_update", ""),
                                 "Quote freshness": freshness_label,
                                 "Quote age (min)": freshness_age,
+                                "EV display status": "Fresh quote — indicative only" if quote_is_fresh else "Hidden — quote not fresh",
                                 "Home odds": market["first_odds"],
                                 "Away odds": market["second_odds"],
                                 "Elo home probability": round(model_p * 100, 1),
@@ -592,8 +594,8 @@ with tab6:
                                 "Home model-market gap (pp)": round(home_comparison["model_market_gap"] * 100, 1),
                                 "Away model-market gap (pp)": round(away_comparison["model_market_gap"] * 100, 1),
                                 "Market overround (%)": round(market["vig_percent"], 2),
-                                "Home model EV at listed odds (%)": round(home_comparison["expected_value_per_unit"] * 100, 2),
-                                "Away model EV at listed odds (%)": round(away_comparison["expected_value_per_unit"] * 100, 2),
+                                "Home model EV at listed odds (%)": round(home_comparison["expected_value_per_unit"] * 100, 2) if quote_is_fresh else None,
+                                "Away model EV at listed odds (%)": round(away_comparison["expected_value_per_unit"] * 100, 2) if quote_is_fresh else None,
                             })
                     st.session_state["nba_odds_comparison"] = comparison_rows
                     st.session_state["nba_odds_unmatched"] = unmatched_events
@@ -604,7 +606,7 @@ with tab6:
             comparison_rows = st.session_state.get("nba_odds_comparison", [])
             if comparison_rows:
                 st.dataframe(pd.DataFrame(comparison_rows), use_container_width=True, hide_index=True)
-                st.caption("No-vig probabilities normalize the two-way market. Overround estimates the bookmaker margin. Model EV is calculated separately from the Elo probability and listed odds; it is highly sensitive to model error and is not a betting recommendation or evidence of a durable edge.")
+                st.caption("No-vig probabilities normalize the two-way market. Overround estimates the bookmaker margin. Indicative model EV is shown only for quotes updated within the last 15 minutes; stale, missing or future-dated quotes have EV hidden. Even fresh-quote EV is highly sensitive to model error and is not a betting recommendation or evidence of a durable edge.")
 
                 st.markdown("**Multi-book market snapshot**")
                 consensus_rows = []
