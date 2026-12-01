@@ -271,3 +271,30 @@ def test_feature_evaluation_rejects_non_finite_features(monkeypatch):
     monkeypatch.setattr(feature_eval, "backtest_games", corrupted_backtest)
     with pytest.raises(ValueError, match="missing or non-finite"):
         evaluate_feature_model(_games(), test_season=2025)
+
+
+
+def test_date_bootstrap_normalizes_same_calendar_day_and_validates_seed():
+    import pytest
+
+    from sports_edge.feature_eval import _paired_date_bootstrap
+
+    predictions = pd.DataFrame({
+        "date": [
+            "2025-01-01", pd.Timestamp("2025-01-01 18:00:00", tz="UTC"),
+            "2025-01-02", pd.Timestamp("2025-01-02 18:00:00", tz="UTC"),
+        ],
+        "actual_home_win": [0, 1, 0, 1],
+        "baseline_probability": [0.4, 0.6, 0.4, 0.6],
+        "feature_model_probability": [0.45, 0.55, 0.45, 0.55],
+    })
+    with pytest.raises(ValueError, match="two distinct"):
+        _paired_date_bootstrap(predictions)
+    predictions.loc[3, "date"] = "not-a-date"
+    with pytest.raises(ValueError, match="valid calendar dates"):
+        _paired_date_bootstrap(predictions)
+    predictions.loc[3, "date"] = "2025-01-02"
+    with pytest.raises(ValueError, match="non-negative integer"):
+        _paired_date_bootstrap(predictions, seed=-1)
+    with pytest.raises(ValueError, match="non-negative integer"):
+        _paired_date_bootstrap(predictions, seed=True)
