@@ -11,6 +11,8 @@ from typing import Any
 
 import pandas as pd
 
+from sports_edge.schedule import add_team_rest_features
+
 DEFAULT_RATING = 1500.0
 DEFAULT_K = 20.0
 DEFAULT_HOME_ADVANTAGE = 65.0
@@ -78,6 +80,7 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
     data["away_score"] = pd.to_numeric(data["away_score"], errors="coerce")
     data = data.dropna(subset=["date", "home_team", "away_team", "home_score", "away_score"])
     data = data[data["home_team"] != data["away_team"]].sort_values("date", kind="stable")
+    data = add_team_rest_features(data)
     if data.empty:
         raise ValueError("No valid completed games found in the supplied data.")
 
@@ -107,6 +110,12 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
             "home_score": hs,
             "away_score": aws,
             "neutral": neutral,
+            "home_rest_days": int(game.home_rest_days),
+            "away_rest_days": int(game.away_rest_days),
+            "home_back_to_back": bool(game.home_back_to_back),
+            "away_back_to_back": bool(game.away_back_to_back),
+            "home_rest_history_known": bool(game.home_rest_history_known),
+            "away_rest_history_known": bool(game.away_rest_history_known),
             "home_win_probability": p,
             "actual_home_win": actual,
             "predicted_home_win": int(p >= 0.5),
@@ -198,6 +207,12 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
         rows.append({
             "date": game.date, "home_team": home, "away_team": away,
             "home_score": hs, "away_score": aws, "neutral": neutral,
+            "home_rest_days": int(game.home_rest_days),
+            "away_rest_days": int(game.away_rest_days),
+            "home_back_to_back": bool(game.home_back_to_back),
+            "away_back_to_back": bool(game.away_back_to_back),
+            "home_rest_history_known": bool(game.home_rest_history_known),
+            "away_rest_history_known": bool(game.away_rest_history_known),
             "home_win_probability": p, "actual_home_win": actual,
             "predicted_home_win": int(p >= 0.5),
         })
