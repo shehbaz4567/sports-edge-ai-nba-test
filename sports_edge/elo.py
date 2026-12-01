@@ -21,6 +21,21 @@ DEFAULT_HOME_ADVANTAGE = 65.0
 ELO_SCALE = 400.0
 
 
+def _validate_elo_parameters(k_factor: float, home_advantage: float,
+                              offseason_carryover: float) -> None:
+    """Reject non-finite or out-of-range Elo configuration values."""
+    for name, value in (("k_factor", k_factor), ("home_advantage", home_advantage),
+                        ("offseason_carryover", offseason_carryover)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"{name} must be a finite number.")
+    if k_factor <= 0:
+        raise ValueError("k_factor must be positive.")
+    if home_advantage < 0:
+        raise ValueError("home_advantage cannot be negative.")
+    if not 0.0 <= offseason_carryover <= 1.0:
+        raise ValueError("offseason_carryover must be between 0 and 1.")
+
+
 def win_probability(home_rating: float, away_rating: float,
                     home_advantage: float = DEFAULT_HOME_ADVANTAGE,
                     neutral_site: bool = False) -> float:
@@ -90,6 +105,7 @@ def backtest_games(games: pd.DataFrame, k_factor: float = DEFAULT_K,
     Required columns: date, home_team, away_team, home_score, away_score.
     Returns per-game pre-result predictions and summary metrics.
     """
+    _validate_elo_parameters(k_factor, home_advantage, offseason_carryover)
     required = {"date", "home_team", "away_team", "home_score", "away_score"}
     missing = required.difference(games.columns)
     if missing:
@@ -190,6 +206,7 @@ def backtest_holdout(games: pd.DataFrame, test_season: int,
     Ratings are initialized from earlier seasons. For each held-out game, the
     prediction is recorded before the result updates ratings for later games.
     """
+    _validate_elo_parameters(k_factor, home_advantage, offseason_carryover)
     required = {"season", "date", "home_team", "away_team", "home_score", "away_score"}
     missing = required.difference(games.columns)
     if missing:
