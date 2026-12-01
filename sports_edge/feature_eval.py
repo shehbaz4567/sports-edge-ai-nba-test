@@ -43,6 +43,15 @@ def _feature_matrix(predictions: pd.DataFrame) -> pd.DataFrame:
 def _fit_logistic(x: np.ndarray, y: np.ndarray, ridge: float = 1.0,
                   max_iter: int = 100) -> np.ndarray:
     """Fit a small ridge logistic model with Newton steps; intercept is unpenalized."""
+    if (
+        isinstance(ridge, bool)
+        or not isinstance(ridge, (int, float))
+        or not math.isfinite(ridge)
+        or ridge < 0
+    ):
+        raise ValueError("ridge must be a finite nonnegative number.")
+    if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
+        raise ValueError("max_iter must be a positive integer.")
     design = np.column_stack([np.ones(len(x)), x])
     beta = np.zeros(design.shape[1], dtype=float)
     penalty = np.eye(design.shape[1]) * ridge
