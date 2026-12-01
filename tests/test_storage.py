@@ -589,3 +589,31 @@ def test_conn_uses_postgres_driver_when_database_url_is_configured(monkeypatch):
     assert isinstance(connection, storage._PostgresConnection)
     assert calls["url"] == "postgresql://example/db"
     assert calls["row_factory"] is fake_rows.dict_row
+
+
+def test_add_bet_rejects_boolean_stake(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB", tmp_path / "boolean-stake.db")
+    storage.init_db()
+    candidate = {
+        "sport": "NBA Basketball", "event": "Team A vs Team B",
+        "market": "Moneyline", "odds": 2.0, "probability": 0.5,
+    }
+    with pytest.raises(ValueError, match="boolean"):
+        storage.add_bet(candidate, True)
+    assert storage.load_bets().empty
+
+
+@pytest.mark.parametrize("bet_id", [True, False, 0, -1, "1", 1.5])
+def test_settlement_rejects_invalid_bet_ids(tmp_path, monkeypatch, bet_id):
+    monkeypatch.setattr(storage, "DB", tmp_path / "invalid-bet-id.db")
+    storage.init_db()
+    with pytest.raises(ValueError, match="positive integer"):
+        storage.update_result(bet_id, "WIN")
+
+
+@pytest.mark.parametrize("result", [None, [], {}, "UNKNOWN"])
+def test_settlement_rejects_malformed_results(tmp_path, monkeypatch, result):
+    monkeypatch.setattr(storage, "DB", tmp_path / "invalid-result.db")
+    storage.init_db()
+    with pytest.raises(ValueError, match="WIN, LOSS or PUSH"):
+        storage.update_result(1, result)
