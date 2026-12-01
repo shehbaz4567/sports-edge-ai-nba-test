@@ -253,3 +253,16 @@ def test_backtests_reject_invalid_elo_configuration():
             backtest_games(games, **kwargs)
         with pytest.raises(ValueError):
             backtest_holdout(games, test_season=2025, **kwargs)
+
+
+
+def test_win_probability_rejects_nonfinite_ratings_and_invalid_home_advantage():
+    for args in (
+        (float("inf"), 1500, 65),
+        (1500, float("nan"), 65),
+        (1500, 1500, float("inf")),
+        (1500, 1500, -1),
+        (True, 1500, 65),
+    ):
+        with pytest.raises(ValueError):
+            win_probability(*args)
