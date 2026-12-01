@@ -54,6 +54,19 @@ Do not commit this password to GitHub or share it. The test repository is public
 
 Deploy the Dockerfile or docker-compose stack to a reputable cloud VM/container host. Persist `/app/data` so the SQLite ledger survives restarts. Streamlit Community Cloud should be treated as a demo/test host for this SQLite setup; its local filesystem is not a dependable permanent database and may be deleted at any time. Download a private backup before relying on recorded data. Use HTTPS and stronger authentication or a VPN before production use.
 
+For Docker Compose, create a private `.env` file beside `docker-compose.yml` (never commit it) and set at least:
+
+```dotenv
+APP_PASSWORD=use-a-long-unique-password
+# Optional persistent PostgreSQL backend:
+# DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+# Optional integrations:
+# ODDS_API_KEY=your-provider-key
+# NTFY_TOPIC=your-private-topic
+```
+
+The Compose file passes these variables into the container. Keep `.env` private and restrict access to the host; do not put credentials in GitHub or screenshots.
+
 ```bash
 docker compose up -d --build
 ```
